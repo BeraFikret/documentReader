@@ -180,3 +180,51 @@ def test_cli_scan_json_and_env(tmp_path, capsys):
 
 def test_cli_scan_missing_file(tmp_path):
     assert main(["scan", str(tmp_path / "yok.pdf")]) == 1
+
+
+# --- Düzen (layout) ve OCR çöpü ---------------------------------------------
+
+from document_reader.discover import discover  # noqa: E402
+from document_reader.ingest import Document, Line  # noqa: E402
+
+
+def _doc(*lines):
+    return Document(file="x", pages=1, methods={1: "ocr"}, lines=list(lines))
+
+
+def test_column_gap_separates_pairs():
+    line = Line(1, "Ders: Programlamaya Giriş Kredi: 4",
+                segments=["Ders: Programlamaya Giriş", "Kredi: 4"])
+    vals = {v.name: v.value for v in discover(_doc(line)).variables}
+    assert vals == {"ders": "Programlamaya Giriş", "kredi": 4}
+
+
+def test_column_gap_joins_bare_key_and_value():
+    line = Line(1, "Toplam KDV 16,32", segments=["Toplam KDV", "16,32"])
+    vals = {v.name: v.value for v in discover(_doc(line)).variables}
+    assert vals == {"toplam_kdv": 16.32}
+
+
+def test_table_like_rows_are_not_turned_into_variables():
+    line = Line(1, "Klavye 4 450,00 TL 1.800,00 TL",
+                segments=["Klavye", "4", "450,00 TL", "1.800,00 TL"])
+    assert discover(_doc(line)).variables == []
+
+
+def test_leading_ocr_junk_is_ignored():
+    lines = [Line(1, "— Teslim Alan: Selin Demir"), Line(1, "© Toplam Ağırlık: 86,5 kg")]
+    vals = {v.name: v.value for v in discover(_doc(*lines)).variables}
+    assert vals == {"teslim_alan": "Selin Demir", "toplam_agirlik": 86.5}
+
+
+def test_slash_dates_follow_locale():
+    assert parse_value("11/30/2026", "en") == {"type": "date", "value": "2026-11-30"}
+    assert parse_value("30/11/2026", "tr") == {"type": "date", "value": "2026-11-30"}
+    assert parse_value("11/30/2026", "tr")["type"] == "text"      # 30. ay yok; tahmin yok
+
+
+def test_text_pdf_two_column_layout():
+    ir = scan(ROOT / "testset" / "dev" / "04_sinav_sonucu.pdf")
+    assert ir["values"]["ders"] == "Programlamaya Giriş"
+    assert ir["values"]["kredi"] == 4
+    assert ir["values"]["agirlikli_ortalama"] == 79.8

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import shutil
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,6 +21,11 @@ from .readers import normalize
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 # Bir PDF sayfasında bundan az seçilebilir karakter varsa taranmış kabul edilir.
 MIN_TEXT_CHARS = 20
+# Satır içinde kelimeler arası boşluk, ortalama karakter genişliğinin bu katından
+# büyükse sütun aralığı sayılır.
+COLUMN_GAP_CHARS = 3.0
+# Tesseract sayfa düzeni kipi (psm). 3 = otomatik, 4 = tek sütun, 6 = tek blok.
+DEFAULT_PSM = 3
 
 
 class OcrUnavailable(RuntimeError):
@@ -32,6 +38,7 @@ class Line:
     text: str
     confidence: float | None = None   # OCR ise satır ortalaması (0-1), metin katmanıysa None
     words: list[tuple[str, float]] = field(default_factory=list)   # OCR: (kelime, güven)
+    segments: list[str] = field(default_factory=list)   # büyük yatay boşluklarla ayrılmış parçalar
 
     def confidence_of(self, fragment: str) -> float | None:
         """Satırın bir parçasını (ör. değer) oluşturan kelimelerin en düşük OCR güveni."""
@@ -77,19 +84,20 @@ def ocr_available(lang: str = "tur") -> bool:
 
 
 def load(path: str | Path, ocr_lang: str = "tur+eng", force_ocr: bool = False,
-         encoding: str = "utf-8-sig", delimiter: str | None = None) -> Document:
+         encoding: str = "utf-8-sig", delimiter: str | None = None,
+         ocr_psm: int = DEFAULT_PSM) -> Document:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(path)
     suffix = path.suffix.lower()
     if suffix == ".pdf":
-        return _load_pdf(path, ocr_lang, force_ocr)
+        return _load_pdf(path, ocr_lang, force_ocr, ocr_psm)
     if suffix in IMAGE_TYPES:
         from PIL import Image
 
         doc = Document(file=path.name, pages=1)
         with Image.open(path) as img:
-            doc.lines = _ocr_image(img, 1, ocr_lang)
+            doc.lines = _ocr_image(img, 1, ocr_lang, ocr_psm)
         doc.methods[1] = "ocr"
         return doc
     if suffix == ".csv":
@@ -97,7 +105,7 @@ def load(path: str | Path, ocr_lang: str = "tur+eng", force_ocr: bool = False,
     return _load_txt(path, encoding)
 
 
-def _load_pdf(path: Path, ocr_lang: str, force_ocr: bool) -> Document:
+def _load_pdf(path: Path, ocr_lang: str, force_ocr: bool, ocr_psm: int) -> Document:
     import pdfplumber
 
     doc = Document(file=path.name, pages=0)
@@ -107,18 +115,20 @@ def _load_pdf(path: Path, ocr_lang: str, force_ocr: bool) -> Document:
             text = page.extract_text() or ""
             if not force_ocr and len(text.strip()) >= MIN_TEXT_CHARS:
                 doc.methods[page_no] = "text"
-                for raw in text.splitlines():
-                    line = normalize(raw)
-                    if line:
-                        doc.lines.append(Line(page_no, line))
+                words = [
+                    {"cy": (w["top"] + w["bottom"]) / 2, "h": w["bottom"] - w["top"],
+                     "x0": w["x0"], "x1": w["x1"], "text": w["text"], "conf": None}
+                    for w in page.extract_words(keep_blank_chars=False, use_text_flow=False)
+                ]
+                doc.lines.extend(_group_words(words, page_no))
             else:
                 doc.methods[page_no] = "ocr"
                 img = page.to_image(resolution=300).original
-                doc.lines.extend(_ocr_image(img, page_no, ocr_lang))
+                doc.lines.extend(_ocr_image(img, page_no, ocr_lang, ocr_psm))
     return doc
 
 
-def _ocr_image(img, page_no: int, lang: str) -> list[Line]:
+def _ocr_image(img, page_no: int, lang: str, psm: int = DEFAULT_PSM) -> list[Line]:
     if not ocr_available(lang):
         raise OcrUnavailable(
             "Bu belge OCR gerektiriyor ama Tesseract ya da dil paketi bulunamadı. "
@@ -126,7 +136,7 @@ def _ocr_image(img, page_no: int, lang: str) -> list[Line]:
         )
     import pytesseract
 
-    data = pytesseract.image_to_data(img.convert("L"), lang=lang,
+    data = pytesseract.image_to_data(img.convert("L"), lang=lang, config=f"--psm {psm}",
                                      output_type=pytesseract.Output.DICT)
     words = []
     for i, word in enumerate(data["text"]):
@@ -134,33 +144,53 @@ def _ocr_image(img, page_no: int, lang: str) -> list[Line]:
         conf = float(data["conf"][i])
         if not word or conf < 0:
             continue
-        top, height = data["top"][i], data["height"][i]
-        words.append((top + height / 2, height, data["left"][i], word, conf))
+        top, height, left = data["top"][i], data["height"][i], data["left"][i]
+        words.append({"cy": top + height / 2, "h": height, "x0": left,
+                      "x1": left + data["width"][i], "text": word, "conf": conf / 100})
+    return _group_words(words, page_no)
 
-    # Tesseract, "Anahtar ........ Değer" gibi iki sütuna yayılan satırları ayrı
-    # bloklara bölebilir. Bu yüzden kelimeleri bloklara göre değil, sayfadaki dikey
-    # konumlarına göre görsel satırlara topluyoruz.
-    words.sort()
-    rows: list[list[tuple]] = []
+
+def _group_words(words: list[dict], page_no: int) -> list[Line]:
+    """Kelimeleri sayfadaki dikey konumlarına göre görsel satırlara toplar.
+
+    OCR, "Anahtar ........ Değer" gibi iki sütuna yayılan satırları ayrı bloklara
+    bölebilir; bu yüzden bloklara değil konuma bakılır. Satır içindeki büyük yatay
+    boşluklar (sütun aralığı) ayrıca not edilir: "Ders: X   Kredi: 4" iki parçadır.
+    """
+    words = sorted(words, key=lambda w: (w["cy"], w["x0"]))
+    rows: list[list[dict]] = []
     for w in words:
-        center, height = w[0], w[1]
         if rows:
             last = rows[-1]
-            ref_center = sum(x[0] for x in last) / len(last)
-            ref_height = max(x[1] for x in last)
-            if abs(center - ref_center) <= max(ref_height, height) * 0.5:
+            ref_cy = sum(x["cy"] for x in last) / len(last)
+            ref_h = max(x["h"] for x in last)
+            if abs(w["cy"] - ref_cy) <= max(ref_h, w["h"]) * 0.5:
                 last.append(w)
                 continue
         rows.append([w])
 
     lines: list[Line] = []
     for row in rows:
-        row.sort(key=lambda x: x[2])
-        text = normalize(" ".join(x[3] for x in row))
-        conf = sum(x[4] for x in row) / len(row) / 100
-        if text:
-            lines.append(Line(page_no, text, round(conf, 2),
-                              [(x[3], round(x[4] / 100, 2)) for x in row]))
+        row.sort(key=lambda x: x["x0"])
+        texts = [unicodedata.normalize("NFC", x["text"]) for x in row]
+        chars = sum(len(t) for t in texts) or 1
+        char_w = sum(x["x1"] - x["x0"] for x in row) / chars
+        segments, current = [], [texts[0]]
+        for prev, w, t in zip(row, row[1:], texts[1:]):
+            if w["x0"] - prev["x1"] > COLUMN_GAP_CHARS * char_w:
+                segments.append(" ".join(current))
+                current = []
+            current.append(t)
+        segments.append(" ".join(current))
+        text = normalize(" ".join(texts))
+        if not text:
+            continue
+        confs = [x["conf"] for x in row if x["conf"] is not None]
+        line = Line(page_no, text,
+                    round(sum(confs) / len(confs), 2) if confs else None,
+                    [(t, round(x["conf"], 2)) for t, x in zip(texts, row)] if confs else [],
+                    [normalize(sg) for sg in segments] if len(segments) > 1 else [])
+        lines.append(line)
     return lines
 
 

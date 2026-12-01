@@ -156,6 +156,40 @@ alanın değerine göre satır seçilebilir. Ayrıntılar dosyanın içindeki a�
   hafif eğim, bulanıklık ve gren eklenmiş bir görüntüdür.
 - `spec.pdf`, `control_form.csv`: hedefli mod örneği
 
+## Ölçüm
+
+`testset/` altında, `scripts/make_testset.py` ile üretilmiş **sentetik** iki set
+vardır. Belgeler uydurmadır ve "ÖRNEK" ibaresi taşır. Her birinin doğru cevapları
+`truth.json` dosyasındadır.
+
+| Set | İçerik | Rolü |
+|---|---|---|
+| `testset/dev` | 6 belge, 55 değişken: tablolu fatura, telefonla çekilmiş fiş, taranmış sertifika, iki sütunlu sınav belgesi, İngilizce ekstre, düşük kaliteli tarama | Hatalarına bakılarak araç iyileştirildi |
+| `testset/holdout` | 4 belge, 36 değişken: kira özeti, taranmış elektrik faturası, eğik kargo fişi fotoğrafı (JPEG), düşük kaliteli İngilizce fatura | Araç bu belgelere **bakılmadan** geliştirildi, yalnızca ölçüldü |
+
+```bash
+python scripts/evaluate.py                          # holdout
+python scripts/evaluate.py --testset testset/dev --details
+```
+
+Son ölçüm (Tesseract 5.3.4, `tur+eng`):
+
+| Set | Doğru | Yanlış | Kaçan |
+|---|---|---|---|
+| dev (iyileştirmeden önce) | 49/55 (%89,1) | 2 | 4 |
+| dev (iyileştirmeden sonra) | 54/55 (%98,2) | 0 | 1 |
+| **holdout** | **34/36 (%94,4)** | 1 | 1 |
+
+Bu sayılar **yalnızca bu sentetik setler içindir**. Gerçek belgelerde, farklı
+tarama kalitelerinde ya da farklı bir Tesseract sürümünde sonuç değişebilir.
+Holdout'taki hatalar: OCR "Aydın" adını "Aydin" okudu (işaretlenmedi), "Desi"
+anahtarını "Desin" okudu (değer yanlış adla kaydedildi).
+
+dev setine bakılarak yapılan iyileştirmeler (hepsi genel kurallar, belgeye özgü değil):
+satır içi sütun boşluğunu algılama, OCR'ın satır başına eklediği çöp karakterleri
+yok sayma, `en` yerelinde ay/gün/yıl tarih. Tesseract sayfa düzeni kipi 3, 4, 6
+ve 11 ölçülerek seçildi (3: hiç yanlış değer üretmedi).
+
 ## Testler
 
 ```bash
@@ -170,11 +204,13 @@ komut satırı. Tesseract kurulu değilse OCR testleri atlanır.
 
 ## Sınırlamalar
 
-- **Doğruluk oranı ölçülmemiştir.** Testler yalnızca örnek belgeler ve testlerde
-  üretilen varyasyonlar üzerinde çalışır.
-- OCR'ın başarısı taramanın kalitesine bağlıdır. Yüzde (`%`) gibi semboller
-  yanlış okunabilir. Güven eşiği her hatayı yakalamaz, yalnızca şüpheli olanları
-  işaretler.
+- Doğruluk yalnızca sentetik setlerde ölçülmüştür (bkz. Ölçüm); gerçek belgeler
+  üzerinde ölçülmemiştir.
+- OCR'ın başarısı taramanın kalitesine bağlıdır. Yüzde (`%`) gibi semboller ve
+  Türkçe harfler (`ı` → `i`) yanlış okunabilir. Güven eşiği her hatayı yakalamaz,
+  yalnızca şüpheli olanları işaretler.
+- OCR, bazı sütunlu satırlarda sağdaki sayıyı hiç okumayabilir (dev setindeki
+  fişte "Toplam KDV 16,32").
 - **El yazısı** desteklenmez.
 - Değişken bulma kalıp tabanlıdır: "anahtar: değer" biçiminde olmayan bilgileri
   ve düz cümlelerin anlamını çıkarmaz.

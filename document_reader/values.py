@@ -36,7 +36,7 @@ MONEY_RE = re.compile(
 )
 PERCENT_RE = re.compile(rf"^(?:%\s*(?P<a>{NUM})|(?P<b>{NUM})\s*%)$")
 UNIT_RE = re.compile(rf"^(?P<num>{NUM})\s*(?P<unit>[^\W\d_][\w/²³°.]{{0,11}})$")
-DATE_DMY = re.compile(r"^(?P<d>\d{1,2})[./-](?P<m>\d{1,2})[./-](?P<y>\d{4})$")
+DATE_DMY = re.compile(r"^(?P<d>\d{1,2})(?P<sep>[./-])(?P<m>\d{1,2})(?P=sep)(?P<y>\d{4})$")
 DATE_YMD = re.compile(r"^(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})$")
 TIME_RE = re.compile(r"^(?P<h>\d{1,2})[:.](?P<mi>\d{2})(?:[:.](?P<s>\d{2}))?$")
 
@@ -88,8 +88,12 @@ def parse_value(raw: str, locale: str = "tr") -> dict:
 
     m = DATE_DMY.match(text) or DATE_YMD.match(text)
     if m:
+        day, month = int(m["d"]), int(m["m"])
+        # "en" yerelinde eğik çizgili tarih ay/gün/yıl yazılır: 11/30/2026
+        if locale == "en" and m.re is DATE_DMY and m["sep"] == "/":
+            day, month = month, day
         try:
-            d = date(int(m["y"]), int(m["m"]), int(m["d"]))
+            d = date(int(m["y"]), month, day)
             return {"type": "date", "value": d.isoformat()}
         except ValueError:
             pass

@@ -22,15 +22,16 @@ from pathlib import Path
 from typing import Any
 
 from .discover import REVIEW_BELOW, discover
-from .ingest import load
+from .ingest import DEFAULT_PSM, load
 
 SCHEMA = "document-reader/v1"
 
 
 def scan(path: str | Path, locale: str = "tr", ocr_lang: str = "tur+eng",
-         force_ocr: bool = False, review_below: float = REVIEW_BELOW) -> dict[str, Any]:
+         force_ocr: bool = False, review_below: float = REVIEW_BELOW,
+         ocr_psm: int = DEFAULT_PSM) -> dict[str, Any]:
     """Kütüphane girişi: belgeyi okur, değişkenleri bulur, ara gösterimi döndürür."""
-    doc = load(path, ocr_lang=ocr_lang, force_ocr=force_ocr)
+    doc = load(path, ocr_lang=ocr_lang, force_ocr=force_ocr, ocr_psm=ocr_psm)
     found = discover(doc, locale=locale, review_below=review_below)
     variables = [v.as_dict() for v in found.variables]
     return {

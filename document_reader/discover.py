@@ -96,8 +96,12 @@ def _split_pairs(line_text: str) -> list[tuple[str, str]]:
     return [(k.strip(), v.strip()) for k, v in pairs if v.strip()]
 
 
-def _candidates(line: Line) -> list[tuple[str, str]]:
-    text = line.text
+LEADING_JUNK_RE = re.compile(r"^[^\w(%₺$€£+-]+")
+
+
+def _candidates_in(text: str) -> list[tuple[str, str]]:
+    # OCR satır başına sık sık çöp karakter ekler ("— Teslim Alan: ...", "© Toplam ...").
+    text = LEADING_JUNK_RE.sub("", text).strip()
     m = LEADER_RE.match(text)
     if m and _good_key(m["key"]):
         return [(m["key"].strip(), m["val"].strip())]
@@ -108,6 +112,37 @@ def _candidates(line: Line) -> list[tuple[str, str]]:
     if m and _good_key(m["key"]):
         return [(m["key"].strip(), m["val"].strip())]
     return []
+
+
+def _is_bare_key(text: str) -> bool:
+    text = LEADING_JUNK_RE.sub("", text).strip()
+    return (_good_key(text) and ":" not in text and "=" not in text
+            and not any(ch.isdigit() for ch in text))
+
+
+def _candidates(line: Line, locale: str) -> list[tuple[str, str, bool]]:
+    """(anahtar, ham değer, değer türlü olmak zorunda mı) listesi.
+
+    Satır sütun aralıklarıyla parçalara ayrılmışsa önce parçalara bakılır:
+    - iki parça ve ilki çıplak bir anahtarsa: "Toplam KDV      16,32" -> tek çift
+    - aksi halde her parça kendi başına: "Ders: X      Kredi: 4" -> iki çift
+    Parçalardan bir şey çıkmazsa satırın tamamı denenir.
+    """
+    if line.segments:
+        segs = line.segments
+        if len(segs) == 2 and _is_bare_key(segs[0]):
+            if parse_value(segs[1], locale)["type"] != "text":
+                return [(LEADING_JUNK_RE.sub("", segs[0]).strip(), segs[1].strip(), True)]
+        found = []
+        for seg in segs:
+            found += [(k, v, _is_trailing(seg)) for k, v in _candidates_in(seg)]
+        if found:
+            return found
+    return [(k, v, _is_trailing(line.text)) for k, v in _candidates_in(line.text)]
+
+
+def _is_trailing(text: str) -> bool:
+    return not (":" in text or "=" in text or LEADER_RE.match(LEADING_JUNK_RE.sub("", text)))
 
 
 def discover(doc: Document, locale: str = "tr", review_below: float = REVIEW_BELOW) -> Discovery:
@@ -142,9 +177,8 @@ def discover(doc: Document, locale: str = "tr", review_below: float = REVIEW_BEL
         return result
 
     for line in doc.lines:
-        for key, raw in _candidates(line):
-            is_trailing = not (":" in line.text or "=" in line.text or LEADER_RE.match(line.text))
-            add(key, raw, _source(doc, line, raw), require_typed=is_trailing)
+        for key, raw, require_typed in _candidates(line, locale):
+            add(key, raw, _source(doc, line, raw), require_typed=require_typed)
     return result
 
 

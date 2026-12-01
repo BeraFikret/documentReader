@@ -1,0 +1,67 @@
+{
+  "note": "Ayrı tutulan set: araç bu belgelere bakılmadan geliştirildi. Sentetik, uydurma belgeler.",
+  "documents": [
+    {
+      "file": "h1_kira_ozeti.pdf",
+      "options": {},
+      "expected": {
+        "kiraya_veren": "Lale Arslan",
+        "kiraci": "Okan Çelik",
+        "tasinmaz_adresi": "Hayal Sokak No 7 Daire 3",
+        "baslangic": "2027-01-01",
+        "sure": 12,
+        "aylik_kira": 18750.0,
+        "depozito": 37500.0,
+        "yillik_artis_orani": 0.25,
+        "aidat_dahil": false,
+        "odeme_gunu": 5
+      }
+    },
+    {
+      "file": "h2_elektrik_taranmis.pdf",
+      "options": {},
+      "expected": {
+        "abone_no": 55012873,
+        "donem": "Kasım 2026",
+        "ilk_endeks": 18452,
+        "son_endeks": 18731,
+        "tuketim": 279,
+        "birim_fiyat": 2.85,
+        "enerji_bedeli": 795.15,
+        "vergiler_toplami": 159.03,
+        "odenecek_tutar": 954.18,
+        "son_odeme_tarihi": "2026-12-20"
+      }
+    },
+    {
+      "file": "h3_kargo_fotograf.jpg",
+      "options": {},
+      "expected": {
+        "takip_no": "KX4471902",
+        "gonderici": "Mert Aydın",
+        "alici": "Ece Kılıç",
+        "desi": 3.5,
+        "parca_sayisi": 2,
+        "ucret": 142.9,
+        "teslim_tarihi": "2026-12-03",
+        "teslim_saati": "11:05:00"
+      }
+    },
+    {
+      "file": "h4_invoice_en_dusuk.png",
+      "options": {
+        "locale": "en"
+      },
+      "expected": {
+        "invoice_number": "INV-77310",
+        "invoice_date": "2026-12-01",
+        "due_date": "2026-12-31",
+        "subtotal": 4200.0,
+        "tax_rate": 0.0825,
+        "tax": 346.5,
+        "total_due": 4546.5,
+        "paid": false
+      }
+    }
+  ]
+}
