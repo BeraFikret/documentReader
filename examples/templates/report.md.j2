@@ -1,0 +1,11 @@
+# {{ document.file }} — okunan değişkenler
+
+| Değişken | Değer | Tür | Kaynak (sayfa) | Alıntı |
+|---|---|---|---|---|
+{% for v in variables %}
+| `{{ v.name }}`{% if v.needs_review %} ⚠️{% endif %} | {{ v.value }}{% if v.unit %} {{ v.unit }}{% endif %} | {{ v.type }} | {{ v.source.page if v.source.page is defined else v.source.row }} | {{ v.source.quote }} |
+{% endfor %}
+{% if needs_review %}
+
+⚠️ OCR güveni düşük, elle kontrol edilmeli: {{ needs_review | join(", ") }}
+{% endif %}

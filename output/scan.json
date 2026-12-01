@@ -1,0 +1,205 @@
+{
+  "schema": "document-reader/v1",
+  "document": {
+    "file": "muhasebe_taranmis.pdf",
+    "pages": 1,
+    "methods": {
+      "1": "ocr"
+    }
+  },
+  "values": {
+    "firma": "Örnek Yazılım Ltd. Şti.",
+    "belge_no": "MB-2026-0117",
+    "tarih": "2026-11-15",
+    "malzeme_maliyeti": 7250.0,
+    "iscilik_maliyeti": 5250.0,
+    "maliyet": 12500.0,
+    "kdv_orani": 9620,
+    "kdv_tutari": 2500.0,
+    "genel_toplam": 15000.0,
+    "odeme_vadesi": 30,
+    "onaylandi": true
+  },
+  "needs_review": [
+    "kdv_orani"
+  ],
+  "variables": [
+    {
+      "name": "firma",
+      "label": "Firma",
+      "value": "Örnek Yazılım Ltd. Şti.",
+      "type": "text",
+      "unit": null,
+      "raw": "Örnek Yazılım Ltd. Şti.",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Firma: Örnek Yazılım Ltd. Şti.",
+        "method": "ocr",
+        "ocr_confidence": 0.96
+      }
+    },
+    {
+      "name": "belge_no",
+      "label": "Belge No",
+      "value": "MB-2026-0117",
+      "type": "text",
+      "unit": null,
+      "raw": "MB-2026-0117",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Belge No: MB-2026-0117",
+        "method": "ocr",
+        "ocr_confidence": 0.92
+      }
+    },
+    {
+      "name": "tarih",
+      "label": "Tarih",
+      "value": "2026-11-15",
+      "type": "date",
+      "unit": null,
+      "raw": "15.11.2026",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Tarih: 15.11.2026",
+        "method": "ocr",
+        "ocr_confidence": 0.96
+      }
+    },
+    {
+      "name": "malzeme_maliyeti",
+      "label": "Malzeme Maliyeti",
+      "value": 7250.0,
+      "type": "money",
+      "unit": "TRY",
+      "raw": "7.250,00 TL",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Malzeme Maliyeti ........ 7.250,00 TL",
+        "method": "ocr",
+        "ocr_confidence": 0.93
+      }
+    },
+    {
+      "name": "iscilik_maliyeti",
+      "label": "İşçilik Maliyeti",
+      "value": 5250.0,
+      "type": "money",
+      "unit": "TRY",
+      "raw": "5.250,00 TL",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "İşçilik Maliyeti ........ 5.250,00 TL",
+        "method": "ocr",
+        "ocr_confidence": 0.95
+      }
+    },
+    {
+      "name": "maliyet",
+      "label": "Maliyet",
+      "value": 12500.0,
+      "type": "money",
+      "unit": "TRY",
+      "raw": "12.500,00 TL",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Maliyet: 12.500,00 TL",
+        "method": "ocr",
+        "ocr_confidence": 0.92
+      }
+    },
+    {
+      "name": "kdv_orani",
+      "label": "KDV Oranı",
+      "value": 9620,
+      "type": "number",
+      "unit": null,
+      "raw": "9620",
+      "needs_review": true,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "KDV Oranı: 9620",
+        "method": "ocr",
+        "ocr_confidence": 0.82
+      }
+    },
+    {
+      "name": "kdv_tutari",
+      "label": "KDV Tutarı",
+      "value": 2500.0,
+      "type": "money",
+      "unit": "TRY",
+      "raw": "2.500,00 TL",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "KDV Tutarı: 2.500,00 TL",
+        "method": "ocr",
+        "ocr_confidence": 0.95
+      }
+    },
+    {
+      "name": "genel_toplam",
+      "label": "Genel Toplam",
+      "value": 15000.0,
+      "type": "money",
+      "unit": "TRY",
+      "raw": "15.000,00 TL",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Genel Toplam 15.000,00 TL",
+        "method": "ocr",
+        "ocr_confidence": 0.9
+      }
+    },
+    {
+      "name": "odeme_vadesi",
+      "label": "Ödeme Vadesi",
+      "value": 30,
+      "type": "number",
+      "unit": "gün",
+      "raw": "30 gün",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Ödeme Vadesi: 30 gün",
+        "method": "ocr",
+        "ocr_confidence": 0.96
+      }
+    },
+    {
+      "name": "onaylandi",
+      "label": "Onaylandı",
+      "value": true,
+      "type": "bool",
+      "unit": null,
+      "raw": "Evet",
+      "needs_review": false,
+      "source": {
+        "file": "muhasebe_taranmis.pdf",
+        "page": 1,
+        "quote": "Onaylandı: Evet",
+        "method": "ocr",
+        "ocr_confidence": 0.96
+      }
+    }
+  ],
+  "tables": []
+}

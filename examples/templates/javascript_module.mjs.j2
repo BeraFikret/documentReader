@@ -1,0 +1,10 @@
+// Otomatik üretildi: documentReader, kaynak belge: {{ document.file }}
+export const values = {{ values | json }};
+
+export const units = {
+{% for v in variables if v.unit %}
+  {{ v.name }}: {{ v.unit | json }},
+{% endfor %}
+};
+
+export const needsReview = {{ needs_review | json }};

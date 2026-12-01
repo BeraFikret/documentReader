@@ -1,0 +1,12 @@
+# Otomatik üretildi: documentReader, kaynak belge: {{ document.file }}
+# Bu dosyayı başka bir Python projesinde "import" ederek kullanabilirsin.
+{% for v in variables %}
+{{ v.name | upper }} = {{ v.value | py }}{% if v.unit %}  # {{ v.unit }}{% endif %}{% if v.needs_review %}  # KONTROL EDİLMELİ{% endif %}
+
+{% endfor %}
+
+SOURCES = {
+{% for v in variables %}
+    "{{ v.name }}": {{ v.source | py }},
+{% endfor %}
+}

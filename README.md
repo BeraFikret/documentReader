@@ -1,195 +1,196 @@
 # documentReader
 
-PDF, TXT ve CSV belgelerinden **senin tanımladığın alanları** okuyan ve her
-değerin **nereden okunduğunu** gösteren küçük bir Python aracı.
+Bir belgeyi (PDF, **taranmış PDF**, fotoğraf, TXT, CSV) okuyup içindeki
+değişkenleri **kendiliğinden bulan**, değerlerini makinenin anlayacağı türlere
+çeviren ve her birinin **nereden okunduğunu** gösteren bir Python aracı.
 
-Hangi belgelerin okunacağı ve hangi alanların nasıl aranacağı koda değil, bir
-ayar dosyasına (`config.yaml`) yazılır. Yeni bir belge türü için kod yazmak
-gerekmez, yeni bir ayar dosyası yeterlidir. Araç komut satırından çalıştırılabilir
-ya da başka bir projeye kütüphane olarak eklenebilir.
+```
+"Maliyet: 12.500,00 TL"  →  maliyet = 12500.0   (tür: money, birim: TRY, kaynak: sayfa 1)
+```
 
-Her bulunan değer için kaynak verilir: PDF/TXT'de sayfa numarası ve geçtiği satır,
-CSV'de satır numarası, sütun ve ham kayıt. Okunamayan alan için tahmin yapılmaz;
-değer `null` bırakılır.
+Çıktı standart bir JSON'dur. Başka bir programa olduğu gibi verilebilir ya da
+senin yazdığın bir şablonla istediğin biçime (Python modülü, JavaScript, .env,
+rapor...) dökülebilir. Araç hiçbir hedef programı tanımaz; hedefe özgü her şey
+şablonda durur.
 
 ![Örnek çıktı](docs/screenshot.png)
 
-## Hızlı başlangıç
+## Kurulum
 
-Linux / macOS / WSL:
-
-```bash
-./run.sh
-```
-
-`run.sh` gerekirse `.venv` sanal ortamını kurar, bağımlılıkları yükler ve
-`config.yaml` ile aracı çalıştırır. Sonuç `output/result.json` dosyasına yazılır
-ve terminale de basılır.
-
-Elle kurulum (Windows PowerShell dahil):
+Ubuntu / WSL:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python -m document_reader
+sudo apt install tesseract-ocr tesseract-ocr-tur     # taranmış belgeler için OCR
+./run.sh                                             # örnek taranmış belgeyi tarar
 ```
+
+`run.sh` gerekirse `.venv` sanal ortamını kurar, Python bağımlılıklarını yükler ve
+çalıştırır. Tesseract yalnızca metin katmanı olmayan belgeler için gerekir;
+metinli PDF, TXT ve CSV onsuz da okunur.
 
 Python 3.10 ve üzeri gerekir.
 
-## Ayar dosyası
-
-```yaml
-sources:                          # okunacak belgeler
-  spec: data/spec.pdf             # tür uzantıdan anlaşılır: pdf, txt, csv
-  form:
-    path: data/control_form.csv
-    delimiter: ","                # isteğe bağlı (CSV)
-
-fields:                           # çıkarılacak alanlar, yukarıdan aşağı çözülür
-  product_code:
-    source: spec
-    pattern: 'Ürün\s+kodu\s*:\s*(?P<value>[A-Z0-9-]+)'
-    ignore_case: true
-    transform: upper
-
-  screw_count:
-    source: spec
-    pattern: '\b(?P<value>\d+)\s+vida\b'
-    type: int
-
-  form_decision:
-    source: form
-    column: karar
-    where:
-      column: urun_kodu
-      equals: '{product_code}'    # önceki bir alanın değerine göre satır seçer
-```
-
-**PDF / TXT alanları**
-
-| Anahtar | Açıklama |
-|---|---|
-| `pattern` | Düzenli ifade. Değer `(?P<value>...)` grubundan, o yoksa ilk parantez grubundan, o da yoksa eşleşmenin tamamından alınır. Eşleşen satırın tamamı kanıt olur. |
-| `type` | `str` (varsayılan), `int`, `float`. Dönüştürülemeyen eşleşme atlanır. |
-| `transform` | `upper`, `lower`, `strip` |
-| `ignore_case` | Büyük/küçük harf duyarsız arama (varsayılan `false`) |
-| `pages` | Yalnızca belirli sayfalarda ara, ör. `[1, 2]` |
-
-**CSV alanları**
-
-| Anahtar | Açıklama |
-|---|---|
-| `column` | Okunacak sütun |
-| `where` | Satır seçimi: `column` + `equals`. `equals` sabit bir değer ya da `{alan_adi}` ile daha önce tanımlanmış bir alanın değeri olabilir. |
-| `type`, `transform` | PDF alanlarındaki gibi |
-
-`where` yoksa ve CSV'de birden fazla kayıt varsa hangi satırın kastedildiği
-bilinemeyeceği için değer `null` olur ve uyarı verilir.
-
-Ayar hataları (bilinmeyen kaynak, bozuk düzenli ifade, desteklenmeyen dosya türü,
-henüz tanımlanmamış alana başvuru) belge okunmadan önce yakalanır ve açık bir
-mesajla bildirilir.
-
-## Komut satırı
+## Kullanım
 
 ```bash
-python -m document_reader --config benim_ayarim.yaml --out sonuc.json
-python -m document_reader --source spec=baska/spec.pdf     # aynı ayar, farklı belge
+./run.sh scan belge.pdf                       # JSON olarak ekrana
+./run.sh scan belge.pdf --out sonuc.json      # dosyaya da yaz
+./run.sh scan fatura.jpg --format env         # ANAHTAR="değer" satırları
+./run.sh scan belge.pdf --template examples/templates/python_module.py.j2 --out degiskenler.py
 ```
 
-## Kütüphane olarak kullanım
+| Seçenek | Açıklama |
+|---|---|
+| `--format json\|env` | Hazır çıktı biçimleri |
+| `--template ŞABLON` | Kendi Jinja2 şablonunla çıktı üret |
+| `--locale tr\|en` | Sayı biçimi: `tr` = 12.500,75 · `en` = 12,500.75 |
+| `--ocr-lang` | Tesseract dilleri (varsayılan `tur+eng`) |
+| `--force-ocr` | Metin katmanı olsa bile OCR kullan |
+| `--review-below` | OCR güveni bunun altındaki değerleri işaretle (varsayılan 0.85) |
+
+Kütüphane olarak:
 
 ```python
-from document_reader import read_documents
+from document_reader import scan
 
-result = read_documents("config.yaml")           # ya da bir sözlük
-result["values"]["screw_count"]                  # 4
-result["sources"]["screw_count"]                 # {"file": "spec.pdf", "page": 1, "quote": "..."}
-result["missing"]                                # bulunamayan alanlar
+ir = scan("belge.pdf")
+ir["values"]["maliyet"]          # 12500.0
+ir["needs_review"]               # OCR'ın emin olmadığı değişkenler
 ```
 
-Ayarı sözlük olarak da verebilirsin; göreli yollar `base_dir` klasörüne göre çözülür:
+## Neyi değişken sayar
 
-```python
-result = read_documents({
-    "sources": {"fatura": "fatura.txt"},
-    "fields": {"total": {"source": "fatura",
-                         "pattern": r"Genel Toplam:\s*([\d.]+)", "type": "float"}},
-}, base_dir="belgeler/")
-```
+Ayar dosyası olmadan, şu genel kalıplar aranır:
 
-## Çıktı yapısı
+| Kalıp | Örnek |
+|---|---|
+| Anahtar: Değer (`:` ya da `=`) | `Fatura Tarihi: 15.11.2026` |
+| Aynı satırda birden çok çift | `Tarih: 01.12.2026 Saat: 09:15 Süre: 45 dk` |
+| Noktalı/çizgili satır | `Ara Toplam ........ 12.500,00 TL` |
+| Anahtar + sayısal değer | `Genel Toplam 15.000,00 TL` |
+| CSV | Tek satırlıysa her sütun bir değişken; çok satırlıysa türlü tablo |
+
+Düz cümleler ("Montajda 4 vida ve B etiketi bulunur.") değişken sayılmaz;
+cümleden anlam çıkarmak bu kurallı modun işi değildir (bkz. Yol haritası).
+
+## Değer türleri
+
+| Ham metin | Tür | Değer | Birim |
+|---|---|---|---|
+| `12.500,00 TL`, `₺12.500`, `12,500.00 USD` | `money` | `12500.0` | `TRY` / `USD` |
+| `%20`, `18 %` | `percent` | `0.2` | |
+| `15.11.2026`, `2026-11-15` | `date` | `"2026-11-15"` | |
+| `14:30` | `time` | `"14:30:00"` | |
+| `3,5 kg`, `30 gün` | `number` | `3.5` | `kg` |
+| `1.250.000`, `-3,25` | `number` | `1250000`, `-3.25` | |
+| `Evet`, `Hayır` | `bool` | `true` | |
+| diğer | `text` | olduğu gibi | |
+
+Değişken adları programlarda kullanılabilecek biçimdedir:
+`"KDV Oranı (%)"` → `kdv_orani`. Aynı ad tekrar ederse `tutar`, `tutar_2` olur.
+
+## Çıktı yapısı (`document-reader/v1`)
 
 ```json
 {
-  "values":   { "screw_count": 4, "form_decision": "uygun", "...": "..." },
-  "sources": {
-    "screw_count":   { "file": "spec.pdf", "page": 1, "quote": "Montajda 4 vida ve B etiketi bulunur." },
-    "form_decision": { "file": "control_form.csv", "row": 2, "column": "karar", "quote": "DEMO-01,uygun" }
-  },
-  "missing":  [],
-  "warnings": []
+  "schema": "document-reader/v1",
+  "document": { "file": "muhasebe_taranmis.pdf", "pages": 1, "methods": { "1": "ocr" } },
+  "values": { "maliyet": 12500.0, "kdv_orani": 9620, "...": "..." },
+  "needs_review": ["kdv_orani"],
+  "variables": [
+    {
+      "name": "maliyet", "label": "Maliyet",
+      "value": 12500.0, "type": "money", "unit": "TRY",
+      "raw": "12.500,00 TL", "needs_review": false,
+      "source": { "file": "muhasebe_taranmis.pdf", "page": 1,
+                  "quote": "Maliyet: 12.500,00 TL",
+                  "method": "ocr", "ocr_confidence": 0.92 }
+    }
+  ],
+  "tables": []
 }
 ```
 
-- `values`: alan adı → değer (bulunamazsa `null`)
-- `sources`: alan adı → kaynak. `quote` belgeden okunan **gerçek metindir**, kodda sabit yazılmaz. CSV'de `row` dosyadaki fiziksel satırdır (başlık 1. satır).
-- `missing`: bulunamayan alanlar
-- `warnings`: okunamayan belge, eksik sütun, belirsiz eşleşme gibi açıklamalar
+- `values`: hızlı erişim için ad → değer
+- `variables`: her değişkenin tüm bilgisi. Alanlar her zaman vardır (`unit` yoksa `null`).
+- `source.quote`: belgeden okunan gerçek satır. `method`: `text` (metin katmanı) ya da `ocr`.
+- `source.ocr_confidence`: değeri oluşturan kelimelerin en düşük OCR güveni (0-1).
+- `needs_review`: OCR güveni eşiğin altında kalan değişkenler. **Bu değerlere
+  körü körüne güvenme.** Örnekteki `kdv_orani`, `%20` yerine `9620` okunmuş ve
+  araç bunu işaretlemiştir.
 
-## Örnek senaryo
+## Şablonlar: başka programlara besleme
 
-`config.yaml`, bir ürün şartnamesi ve kontrol formu üzerinde örnek olarak gelir:
+Şablonlar `examples/templates/` altındadır ve araçtan bağımsız, senin
+dosyalarındır. Şablonda `document`, `values`, `variables`, `tables` ve
+`needs_review` kullanılabilir. Filtreler: `json` (JSON değeri), `py` (Python değeri).
 
-| Kaynak | İçerik |
+| Şablon | Üretilen |
 |---|---|
-| `data/spec.pdf` | Ürün kodu DEMO-01, revizyon **B**, **4 vida**, **B etiketi** |
-| `data/control_form.csv` | DEMO-01 için karar: **uygun** |
+| `python_module.py.j2` | `import` edilebilir Python modülü (`MALIYET = 12500.0`) |
+| `javascript_module.mjs.j2` | `export const values = {...}` |
+| `report.md.j2` | Kaynaklı Markdown tablo raporu |
 
-> ⚠️ **Örnek veri:** Bu belgeler `scripts/make_samples.py` ile tarafımdan
-> üretilmiştir, gerçek şirket verisi içermez.
+Yeni bir hedef için yeni bir şablon yazman yeterli; aracın koduna dokunmazsın.
+Şablonlar korumalı (sandbox) ortamda çalışır: dosya sistemine ya da Python iç
+yapılarına erişemez, tanımsız bir değişken kullanılırsa açık hata verir.
 
-Testlerde ayrıca bu senaryoyla ilgisi olmayan bir fatura (TXT) ve ödeme listesi
-(CSV, `;` ayraçlı) örneği de bulunur.
+## Hedefli mod (ayar dosyası)
+
+Belirli alanları kendi kalıplarınla aramak istersen:
+
+```bash
+./run.sh extract --config config.yaml
+```
+
+`config.yaml` kaynakları ve alanları tanımlar; CSV'de `where` ile başka bir
+alanın değerine göre satır seçilebilir. Ayrıntılar dosyanın içindeki açıklamalarda.
+
+## Örnek belgeler
+
+`data/` altındaki belgeler `scripts/make_samples.py` ile **tarafımdan üretilmiş
+örneklerdir**, gerçek şirket verisi içermez:
+
+- `muhasebe.pdf`: metni seçilebilir muhasebe belgesi
+- `muhasebe_taranmis.pdf`: aynı belgenin taranmış hali. Metin katmanı yoktur;
+  hafif eğim, bulanıklık ve gren eklenmiş bir görüntüdür.
+- `spec.pdf`, `control_form.csv`: hedefli mod örneği
 
 ## Testler
 
 ```bash
-python -m pytest -q
+.venv/bin/python -m pytest -q
 ```
 
-- Örnek ayarla tüm alanların ve kaynakların doğru çıkarılması
-- Alıntıların kaynak dosyalarda birebir geçtiği
-- Eksik alanların `null` olması
-- `where` ile başka alanın değerine göre satır seçimi
-- Okunamayan belgede çökmeden `null` + uyarı
-- Farklı bir belge türü (fatura) ile aynı motorun çalışması
-- Hatalı ayarların açık mesajla reddedilmesi
-- Komut satırının çıktı yazması ve ayar hatasında 2 koduyla çıkması
-
-## Proje yapısı
-
-| Dosya | Görev |
-|---|---|
-| `document_reader/config.py` | Ayar dosyasını okur ve doğrular |
-| `document_reader/readers.py` | PDF (`pdfplumber`), TXT ve CSV okuyucular |
-| `document_reader/engine.py` | Alanları çözer, kaynakları toplar; `read_documents()` |
-| `document_reader/__main__.py` | Komut satırı arayüzü |
-| `config.yaml` | Örnek ayar |
-| `scripts/make_samples.py` | Örnek PDF ve CSV üretici |
+Değer çözme (para, yüzde, tarih, saat, birim, yerel sayı biçimi), ad üretimi,
+metinli ve taranmış PDF'ten ayarsız tarama, CSV tablosu, aynı satırda birden çok
+çift, OCR'ın yanlış okuduğu değerin işaretlenmesi, Python şablonu çıktısının
+`import` edilip kullanılabilmesi, şablonun Python iç yapılarına erişememesi ve
+komut satırı. Tesseract kurulu değilse OCR testleri atlanır.
 
 ## Sınırlamalar
 
-- **Yalnızca metni seçilebilir PDF** desteklenir. Taranmış (görüntü) PDF için OCR
-  **yoktur**; böyle bir belgede alanlar `null` döner.
-- PDF metni satır satır aranır; bir değer ile ona ait kelime farklı satırlara
-  bölünmüşse kalıp eşleşmez. Tablo yapısı ayrıca okunmaz.
-- Her alan için ilk eşleşme alınır.
-- **Doğruluk oranı ölçülmemiştir.** Testler örnek belgeler ve testlerde üretilen
-  varyasyonlar üzerinde çalışır.
+- **Doğruluk oranı ölçülmemiştir.** Testler yalnızca örnek belgeler ve testlerde
+  üretilen varyasyonlar üzerinde çalışır.
+- OCR'ın başarısı taramanın kalitesine bağlıdır. Yüzde (`%`) gibi semboller
+  yanlış okunabilir. Güven eşiği her hatayı yakalamaz, yalnızca şüpheli olanları
+  işaretler.
+- **El yazısı** desteklenmez.
+- Değişken bulma kalıp tabanlıdır: "anahtar: değer" biçiminde olmayan bilgileri
+  ve düz cümlelerin anlamını çıkarmaz.
+- Metin içindeki tablolar (PDF tabloları) henüz tablo olarak okunmaz; satır
+  satır değerlendirilir.
+
+## Yol haritası
+
+1. **Cümleden anlam çıkarma.** Bir dil modeliyle serbest cümlelerden değişken ve
+   komut çıkarmak. İzin verilen komutlar araca gömülmeyecek, kullanıcının
+   verdiği bir şema dosyasından okunacak. Modelin verdiği her değerin alıntısı
+   belgede birebir aranacak, bulunamayan değer reddedilecek.
+2. PDF tablolarını tablo olarak okuma.
+3. Kanıtın sayfadaki konumunu işaretleyen görsel çıktı.
 
 ## Lisanslar
 
-Örnek PDF'te Türkçe karakterlerin doğru gömülmesi için DejaVu Sans fontu
-kullanılır (`assets/fonts/`, lisansı `LICENSE-DejaVu.txt`).
+Örnek belgelerde Türkçe karakterler için DejaVu Sans fontu kullanılır
+(`assets/fonts/`, lisansı `LICENSE-DejaVu.txt`).

@@ -136,7 +136,7 @@ def test_config_errors_are_reported(bad, message):
 
 def test_cli_writes_result_json(tmp_path):
     out = tmp_path / "result.json"
-    assert main(["--out", str(out)]) == 0
+    assert main(["extract", "--out", str(out)]) == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["values"]["screw_count"] == 4
 
@@ -144,4 +144,4 @@ def test_cli_writes_result_json(tmp_path):
 def test_cli_reports_config_error(tmp_path):
     bad = tmp_path / "bad.yaml"
     bad.write_text("sources: {}\n", encoding="utf-8")
-    assert main(["--config", str(bad), "--out", str(tmp_path / "o.json")]) == 2
+    assert main(["extract", "--config", str(bad), "--out", str(tmp_path / "o.json")]) == 2
