@@ -289,6 +289,51 @@ bağımsızlığını biraz zayıflatır.
 - OCR'ın `:` yerine okuduğu `;`: yalnızca form etiketi gibi görünen anahtarlarda
   (en çok 3 kelime, her biri büyük harfle) ayraç kabul edilir.
 
+### Gerçek belgelerle ölçüm: FUNSD
+
+Sentetik setler aracın kendi kurallarına göre hazırlanmış temiz belgelerdir.
+Gerçek dünyayı görmek için araç, **FUNSD** veri setinin test bölümünde ölçüldü:
+1980-90'lardan kalma, gerçek kurumlara ait 50 taranmış İngilizce form; düşük
+çözünürlüklü (754×1000), faks gürültülü, düzenleri birbirinden çok farklı. Her
+formdaki anahtar-değer bağlantıları insanlar tarafından etiketlenmiştir (820 çift).
+
+> Jaume, Ekenel, Thiran. *FUNSD: A Dataset for Form Understanding in Noisy Scanned
+> Documents.* ICDAR-OST 2019. https://guillaumejaume.github.io/FUNSD/
+
+Veri seti bu depoda **yoktur**; kendin indirip açmalısın:
+
+```bash
+unzip dataset.zip -d datasets/funsd           # datasets/ git'e eklenmez
+python scripts/benchmarks/funsd.py --data datasets/funsd --details --examples 3
+python scripts/benchmarks/funsd_diagnose.py datasets/funsd/dataset testing
+```
+
+**Sonuç** (araç hiç FUNSD'ye göre ayarlanmadan; Tesseract 5.3.4, `eng`, model yok):
+
+| Eşleştirme | Bulunan çift | Eşleşen | Kesinlik | Duyarlılık | F1 |
+|---|---|---|---|---|---|
+| Esnek (benzerlik ≥ 0,8) | 309 | 112 / 820 | %36,2 | %13,7 | **%19,8** |
+| Katı (birebir) | 309 | 58 / 820 | %18,8 | %7,1 | %10,3 |
+
+Yani gerçek, eski ve gürültülü formlarda araç anahtar-değer çiftlerinin yalnızca
+yaklaşık **yedide birini** buluyor; bulduklarının da üçte biri doğru. Sentetik
+setlerdeki %94-97 ile arasındaki fark, sentetik ölçümlerin tek başına neden
+yeterli olmadığını gösteriyor.
+
+**Neden** (teşhis betiğinin çıktısı, aynı 820 çift üzerinde):
+
+| Bulgu | Oran | Anlamı |
+|---|---|---|
+| Değer anahtarın **altında** | %46 | Araç yalnızca aynı satırdaki çiftleri arıyor; bunları hiç göremiyor |
+| Değer anahtarın sağında, aynı satırda | %48 | Aracın arayabildiği tek düzen |
+| Değerin metni OCR çıktısında hiç yok (≥0,8 benzer bile değil) | %52 | Bu taramalarda OCR metnin yarısını doğru okuyamıyor; eşleştirme kuralı ne olursa olsun bulunamaz |
+
+Kısacası iki darboğaz var: **düzen** (alt alta çiftler) ve **OCR kalitesi**
+(düşük çözünürlüklü faks).
+
+FUNSD'nin eğitim bölümü (149 form) geliştirme için, test bölümü (50 form)
+yalnızca ölçüm için kullanılmalıdır; yukarıdaki sonuç test bölümündendir.
+
 ## Testler
 
 ```bash
@@ -307,8 +352,10 @@ model testleri internet ya da API anahtarı gerektirmez.
 
 ## Sınırlamalar
 
-- Doğruluk yalnızca sentetik setlerde ölçülmüştür (bkz. Ölçüm); gerçek belgeler
-  üzerinde ölçülmemiştir.
+- Gerçek, eski ve gürültülü taranmış formlarda (FUNSD) F1 yalnızca %19,8'dir
+  (bkz. Ölçüm). Sentetik setlerdeki yüksek oranlar gerçek belgeleri temsil etmez.
+- Değeri anahtarın altında yazılmış çiftler bulunmaz; yalnızca aynı satırdaki
+  çiftler aranır.
 - OCR'ın başarısı taramanın kalitesine bağlıdır. Yüzde (`%`) gibi semboller ve
   Türkçe harfler (`ı` → `i`) yanlış okunabilir. Güven eşiği her hatayı yakalamaz,
   yalnızca şüpheli olanları işaretler.
@@ -324,9 +371,16 @@ model testleri internet ya da API anahtarı gerektirmez.
 
 ## Yol haritası
 
-1. Model katmanını gerçek modellerle (yerel ve bulut) ölçmek.
-2. PDF tablolarını tablo olarak okuma.
-3. Kanıtın sayfadaki konumunu işaretleyen görsel çıktı.
+FUNSD ölçümüne göre öncelik sırası:
+
+1. **Dikey eşleştirme:** değeri anahtarın altında arama (FUNSD'de çiftlerin %46'sı).
+   FUNSD eğitim bölümünde geliştirilip test bölümünde bir kez ölçülmeli.
+2. **OCR kalitesi:** düşük çözünürlüklü taramalar için ön işleme ya da daha güçlü
+   bir OCR motoru; ya da görüntü destekli bir modelle (`--llm-mode vision`)
+   okuma. Değerlerin %52'si şu an OCR metninde hiç yok.
+3. Model katmanını gerçek modellerle (yerel ve bulut) FUNSD'de ölçmek.
+4. PDF tablolarını tablo olarak okuma.
+5. Kanıtın sayfadaki konumunu işaretleyen görsel çıktı.
 
 ## Lisanslar
 
