@@ -3,6 +3,8 @@
 Bir belgeyi (PDF, **taranmış PDF**, fotoğraf, TXT, CSV) okuyup içindeki
 değişkenleri **kendiliğinden bulan**, değerlerini makinenin anlayacağı türlere
 çeviren ve her birinin **nereden okunduğunu** gösteren bir Python aracı.
+İstenirse kullanıcının **kendi dil modeli** bağlanarak düz cümlelerden değişken
+ve komut da çıkarılabilir; modelin her cevabı belgeye karşı doğrulanır.
 
 ```
 "Maliyet: 12.500,00 TL"  →  maliyet = 12500.0   (tür: money, birim: TRY, kaynak: sayfa 1)
@@ -135,6 +137,84 @@ Yeni bir hedef için yeni bir şablon yazman yeterli; aracın koduna dokunmazsı
 Şablonlar korumalı (sandbox) ortamda çalışır: dosya sistemine ya da Python iç
 yapılarına erişemez, tanımsız bir değişken kullanılırsa açık hata verir.
 
+## İsteğe bağlı: kendi dil modelini bağla
+
+Araç modelsiz, kurallar ve OCR ile çalışır. İstersen kendi modelini bağlayarak
+şunları da yaptırabilirsin:
+
+- **Düz cümlelerden değişken çıkarma:** "Montajda 4 vida ve B etiketi bulunur." → `vida_sayisi = 4`
+- **Cümlelerden komut çıkarma:** "5. saniyede 4 tane kutu oluştur." → `{"action": "olustur", "args": {"nesne": "kutu", "adet": 4, "zaman_sn": 5}}`
+- **OCR düzeltme önerisi:** şüpheli işaretli değerler için ("Aydin" → "Aydın?") öneri
+- **Görüntüyle okuma (`--llm-mode vision`):** sayfa görüntüleri de modele gösterilir
+
+Model, piyasadaki iki yaygın protokolden biriyle bağlanır:
+
+| `--llm-provider` | Kapsadığı servisler |
+|---|---|
+| `openai` | OpenAI uyumlu her servis: OpenAI, **Ollama (yerel, ücretsiz)**, LM Studio, vLLM, Groq, OpenRouter, DeepSeek, Mistral, Google Gemini'nin OpenAI uyumlu uç noktası… (`--llm-base-url` ile) |
+| `anthropic` | Claude modelleri |
+
+**Ücretsiz, yerel kurulum (Ollama, WSL/Ubuntu):**
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh     # ollama.com'daki resmi kurulum betiği
+ollama pull qwen2.5:7b                            # ya da istediğin başka bir model
+./run.sh scan data/spec.pdf --schema examples/schemas/montaj_sartnamesi.yaml \
+  --llm-provider openai --llm-base-url http://localhost:11434/v1 --llm-model qwen2.5:7b
+```
+
+**Bulut API ile:** anahtar **yalnızca ortam değişkeninden** okunur, komut satırına
+ya da dosyaya yazılmaz ve çıktıya hiçbir zaman eklenmez.
+
+```bash
+export OPENAI_API_KEY=...          # ya da ANTHROPIC_API_KEY / DOCREADER_API_KEY
+./run.sh scan belge.pdf --llm-provider openai --llm-model gpt-4o-mini
+```
+
+### Şema: alanlar ve izin verilen eylemler
+
+Araç hiçbir alan, eylem ya da hedef program bilmez. Hepsini şemada sen tanımlarsın:
+
+```yaml
+fields:                       # modelin araması istenen alanlar (isteğe bağlı)
+  vida_sayisi: {type: number, description: "montajda kullanılan vida sayısı"}
+actions:                      # cümlelerden çıkarılabilecek eylemler (isteğe bağlı)
+  olustur:
+    description: "bir nesne oluştur"
+    args: {nesne: text, adet: number, zaman_sn: number}
+```
+
+Argüman türleri: `text`, `number`, `bool`, `date`, `time`, `money`, `percent`, `any`.
+Örnekler: `examples/schemas/`. Çıkan komutları bir hedefin diline dökmek için
+şablon kullan (örnek: `examples/templates/komut_listesi.txt.j2`).
+
+### Model sonuçları nasıl doğrulanır
+
+Modelin hiçbir cevabı olduğu gibi kabul edilmez:
+
+| Kontrol | Başarısızsa |
+|---|---|
+| Alıntı (`quote`) belgenin okunan metninde geçiyor mu? | reddedilir |
+| Ham değer (`raw`) alıntının içinde geçiyor mu? | reddedilir |
+| Eylem şemada var mı, argümanlar tanımlı ve doğru türde mi? | reddedilir |
+| Kural tabanlı mod bu değişkeni zaten bulmuş mu? | kural tabanlı sonuç korunur |
+| OCR düzeltme önerisi | değerin yerine yazılmaz; `suggestion` alanına konur |
+
+Reddedilenler gerekçesiyle `llm.rejected` altında listelenir. Model sonuçlarının
+kaynağı `"method": "llm"` ve `"verified": true` ile işaretlenir. `vision` kipinde
+belgenin metni okunamazsa (ör. OCR kurulu değilse) sonuçlar doğrulanamaz;
+`"verified": false` ve `needs_review` ile işaretlenir.
+
+Modelin ölçüm setlerine etkisini kendi modelinle ölçebilirsin:
+
+```bash
+python scripts/evaluate.py --llm-model qwen2.5:7b --llm-base-url http://localhost:11434/v1
+```
+
+> **Not:** Model katmanı, iki protokolü taklit eden yerel bir sahte sunucuyla test
+> edilmiştir (`tests/test_llm.py`). Gerçek bir modelle henüz ölçülmemiştir; gerçek
+> modellerin bu biçimde ne kadar iyi cevap verdiği modele göre değişir.
+
 ## Hedefli mod (ayar dosyası)
 
 Belirli alanları kendi kalıplarınla aramak istersen:
@@ -219,7 +299,11 @@ Değer çözme (para, yüzde, tarih, saat, birim, yerel sayı biçimi), ad üret
 metinli ve taranmış PDF'ten ayarsız tarama, CSV tablosu, aynı satırda birden çok
 çift, OCR'ın yanlış okuduğu değerin işaretlenmesi, Python şablonu çıktısının
 `import` edilip kullanılabilmesi, şablonun Python iç yapılarına erişememesi ve
-komut satırı. Tesseract kurulu değilse OCR testleri atlanır.
+komut satırı. Model katmanı için (sahte sunucuyla): uydurma alıntıların ve şema
+dışı eylemlerin reddedilmesi, düzeltme önerisinin değeri değiştirmemesi, iki
+protokolün doğru istek kurması, görüntü gönderimi ve API anahtarının çıktıya ya
+da hata mesajına sızmaması. Tesseract kurulu değilse OCR testleri atlanır;
+model testleri internet ya da API anahtarı gerektirmez.
 
 ## Sınırlamalar
 
@@ -233,17 +317,14 @@ komut satırı. Tesseract kurulu değilse OCR testleri atlanır.
 - OCR bazen bir rakamı yüksek güvenle yanlış okur ("09:40" → "09:49"); güven
   eşiği bunu yakalamaz.
 - **El yazısı** desteklenmez.
-- Değişken bulma kalıp tabanlıdır: "anahtar: değer" biçiminde olmayan bilgileri
-  ve düz cümlelerin anlamını çıkarmaz.
+- Model olmadan değişken bulma kalıp tabanlıdır: "anahtar: değer" biçiminde
+  olmayan bilgileri ve düz cümlelerin anlamını çıkarmaz (bunun için model katmanı).
 - Metin içindeki tablolar (PDF tabloları) henüz tablo olarak okunmaz; satır
   satır değerlendirilir.
 
 ## Yol haritası
 
-1. **Cümleden anlam çıkarma.** Bir dil modeliyle serbest cümlelerden değişken ve
-   komut çıkarmak. İzin verilen komutlar araca gömülmeyecek, kullanıcının
-   verdiği bir şema dosyasından okunacak. Modelin verdiği her değerin alıntısı
-   belgede birebir aranacak, bulunamayan değer reddedilecek.
+1. Model katmanını gerçek modellerle (yerel ve bulut) ölçmek.
 2. PDF tablolarını tablo olarak okuma.
 3. Kanıtın sayfadaki konumunu işaretleyen görsel çıktı.
 

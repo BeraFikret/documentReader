@@ -8,7 +8,9 @@ Ara gösterim (schema "document-reader/v1"):
   "values":    {"maliyet": 12500.0, ...},          # hızlı erişim: ad -> değer
   "needs_review": ["kdv_orani"],                  # OCR güveni düşük değerler
   "variables": [ {name, label, value, type, unit?, raw, source}, ... ],
-  "tables":    [ {name, file, columns: [...], rows: [...]}, ... ]
+  "tables":    [ {name, file, columns: [...], rows: [...]}, ... ],
+  "commands":  [ {action, args, source}, ... ],   # yalnızca model + şema ile
+  "llm":       {model, mode, added, rejected, ...} # yalnızca model kullanıldıysa
 }
 
 Araç hiçbir hedef programı tanımaz. Başka bir programa beslemek için ya bu JSON
@@ -22,19 +24,32 @@ from pathlib import Path
 from typing import Any
 
 from .discover import REVIEW_BELOW, discover
-from .ingest import DEFAULT_PSM, load
+from .ingest import DEFAULT_PSM, Document, OcrUnavailable, load
 
 SCHEMA = "document-reader/v1"
 
 
 def scan(path: str | Path, locale: str = "tr", ocr_lang: str = "tur+eng",
          force_ocr: bool = False, review_below: float = REVIEW_BELOW,
-         ocr_psm: int = DEFAULT_PSM) -> dict[str, Any]:
-    """Kütüphane girişi: belgeyi okur, değişkenleri bulur, ara gösterimi döndürür."""
-    doc = load(path, ocr_lang=ocr_lang, force_ocr=force_ocr, ocr_psm=ocr_psm)
+         ocr_psm: int = DEFAULT_PSM, llm=None, schema=None,
+         llm_mode: str = "text") -> dict[str, Any]:
+    """Kütüphane girişi: belgeyi okur, değişkenleri bulur, ara gösterimi döndürür.
+
+    llm:      isteğe bağlı LLMConfig. Verilmezse yalnızca kural tabanlı tarama yapılır.
+    schema:   isteğe bağlı şema (dosya yolu ya da sözlük): aranacak alanlar ve eylemler.
+    llm_mode: "text" (belgenin okunan metni gönderilir) ya da "vision" (sayfa
+              görüntüleri de gönderilir; görüntü destekli model gerekir).
+    """
+    try:
+        doc = load(path, ocr_lang=ocr_lang, force_ocr=force_ocr, ocr_psm=ocr_psm)
+    except OcrUnavailable:
+        if not (llm and llm_mode == "vision"):
+            raise
+        # OCR yoksa görüntüyü doğrudan modele göster; sonuçlar metne karşı doğrulanamaz.
+        doc = Document(file=Path(path).name, pages=0)
     found = discover(doc, locale=locale, review_below=review_below)
     variables = [v.as_dict() for v in found.variables]
-    return {
+    ir = {
         "schema": SCHEMA,
         "document": {
             "file": doc.file,
@@ -45,7 +60,33 @@ def scan(path: str | Path, locale: str = "tr", ocr_lang: str = "tur+eng",
         "needs_review": [v["name"] for v in variables if v.get("needs_review")],
         "variables": variables,
         "tables": found.tables,
+        "commands": [],
     }
+    if llm is not None:
+        _apply_llm(ir, doc, path, llm, schema, llm_mode, locale)
+    return ir
+
+
+def _apply_llm(ir, doc, path, llm, schema, mode, locale) -> None:
+    from .ingest import page_images
+    from .llm import load_schema, run_llm
+
+    images = page_images(path) if mode == "vision" else None
+    result = run_llm(doc, ir["variables"], llm, load_schema(schema), images, locale)
+    for v in result["variables"]:
+        ir["variables"].append(v)
+        ir["values"][v["name"]] = v["value"]
+        if v["needs_review"]:
+            ir["needs_review"].append(v["name"])
+    by_name = {v["name"]: v for v in ir["variables"]}
+    for c in result["corrections"]:
+        by_name[c["name"]]["suggestion"] = {k: c[k] for k in
+                                            ("suggested_raw", "suggested_value", "reason")}
+    ir["commands"] = result["commands"]
+    ir["llm"] = {"model": result["model"], "mode": mode,
+                 "verified_against_text": result["verified_against_text"],
+                 "added": [v["name"] for v in result["variables"]],
+                 "rejected": result["rejected"]}
 
 
 def render_template(ir: dict[str, Any], template_path: str | Path) -> str:

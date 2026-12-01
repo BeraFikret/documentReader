@@ -1,0 +1,5 @@
+{# Komutları zaman sırasıyla düz metin olarak yazar. Kendi hedefin için bu
+   şablonu kopyalayıp her eylemi o hedefin komut sözdizimine çevir. #}
+{% for c in commands %}
+{{ c.action }}{% for k, v in c.args.items() %} {{ k }}={{ v }}{% endfor %}    # {{ c.source.quote }}
+{% endfor %}

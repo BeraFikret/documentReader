@@ -40,15 +40,38 @@ def _write(text: str, out: Path | None) -> None:
 
 
 def _cmd_scan(args) -> int:
+    llm = None
+    if args.llm_provider or args.llm_model:
+        from .llm import LLMConfig, LLMError
+
+        try:
+            llm = LLMConfig(provider=args.llm_provider or "openai", model=args.llm_model or "",
+                            base_url=args.llm_base_url, api_key_env=args.llm_key_env,
+                            timeout=args.llm_timeout)
+        except LLMError as e:
+            print(f"Model ayarı hatası: {e}", file=sys.stderr)
+            return 5
+    elif args.schema or args.llm_mode == "vision":
+        print("Hata: --schema ve --llm-mode vision bir model gerektirir (--llm-model).",
+              file=sys.stderr)
+        return 5
     try:
         ir = scan(args.document, locale=args.locale, ocr_lang=args.ocr_lang,
-                  force_ocr=args.force_ocr, review_below=args.review_below)
+                  force_ocr=args.force_ocr, review_below=args.review_below,
+                  llm=llm, schema=args.schema, llm_mode=args.llm_mode)
     except FileNotFoundError as e:
         print(f"Hata: dosya bulunamadı: {e}", file=sys.stderr)
         return 1
     except OcrUnavailable as e:
         print(f"Hata: {e}", file=sys.stderr)
         return 3
+    except Exception as e:
+        from .llm import LLMError
+
+        if isinstance(e, (LLMError, ValueError)):
+            print(f"Model hatası: {e}", file=sys.stderr)
+            return 5
+        raise
 
     if args.template:
         try:
@@ -66,8 +89,15 @@ def _cmd_scan(args) -> int:
     print(f"Bulunan değişken: {len(ir['variables'])}, tablo: {len(ir['tables'])}, "
           f"okuma: {', '.join(sorted(methods))}", file=sys.stderr)
     if ir["needs_review"]:
-        print(f"Kontrol edilmeli (OCR güveni düşük): {', '.join(ir['needs_review'])}",
-              file=sys.stderr)
+        print(f"Kontrol edilmeli: {', '.join(ir['needs_review'])}", file=sys.stderr)
+    if "llm" in ir:
+        m = ir["llm"]
+        print(f"Model ({m['model']['provider']}/{m['model']['model']}, {m['mode']}): "
+              f"{len(m['added'])} değişken eklendi, {len(ir['commands'])} komut, "
+              f"{len(m['rejected'])} sonuç doğrulanamadığı için reddedildi", file=sys.stderr)
+        if not m["verified_against_text"]:
+            print("Uyarı: belgenin metni okunamadığı için model sonuçları doğrulanamadı.",
+                  file=sys.stderr)
     return 0
 
 
@@ -110,6 +140,21 @@ def main(argv: list[str] | None = None) -> int:
                    help="Metin katmanı olsa bile OCR kullan")
     s.add_argument("--review-below", type=float, default=0.85, metavar="0-1",
                    help="OCR güveni bunun altındaki değerleri 'needs_review' işaretle")
+    g = s.add_argument_group(
+        "isteğe bağlı dil modeli",
+        "Kendi modelini bağla. Anahtar yalnızca ortam değişkeninden okunur: "
+        "DOCREADER_API_KEY, OPENAI_API_KEY ya da ANTHROPIC_API_KEY (ya da --llm-key-env).")
+    g.add_argument("--llm-provider", choices=["openai", "anthropic"],
+                   help="openai = OpenAI uyumlu her servis (Ollama, Gemini, Groq...); "
+                        "anthropic = Claude")
+    g.add_argument("--llm-model", help="Model adı, ör. gpt-4o-mini, qwen2.5:7b, claude-...")
+    g.add_argument("--llm-base-url", help="Sunucu adresi, ör. http://localhost:11434/v1 (Ollama)")
+    g.add_argument("--llm-key-env", metavar="DEĞİŞKEN", help="Anahtarın okunacağı ortam değişkeni")
+    g.add_argument("--llm-mode", choices=["text", "vision"], default="text",
+                   help="vision: sayfa görüntülerini de gönder (görüntü destekli model gerekir)")
+    g.add_argument("--llm-timeout", type=float, default=120.0)
+    g.add_argument("--schema", type=Path,
+                   help="Aranacak alanlar ve izin verilen eylemler (YAML/JSON)")
     s.set_defaults(func=_cmd_scan)
 
     e = sub.add_parser("extract", help="Ayar dosyasındaki alanları ara")

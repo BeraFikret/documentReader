@@ -13,6 +13,7 @@ Bu sonuçlar YALNIZCA bu sentetik set içindir; gerçek belgelerdeki doğruluğu
 
 Kullanım:
   python scripts/evaluate.py              # tablo
+  python scripts/evaluate.py --llm-model qwen2.5:7b --llm-base-url http://localhost:11434/v1
   python scripts/evaluate.py --details    # her yanlış/kaçan değişkeni de göster
   python scripts/evaluate.py --json out.json
 """
@@ -86,9 +87,19 @@ def main(argv=None) -> int:
     p.add_argument("--details", action="store_true")
     p.add_argument("--json", type=Path)
     p.add_argument("--ocr-psm", type=int, help="Tesseract sayfa düzeni kipini değiştirerek ölç")
+    p.add_argument("--llm-provider", choices=["openai", "anthropic"])
+    p.add_argument("--llm-model")
+    p.add_argument("--llm-base-url")
+    p.add_argument("--llm-mode", choices=["text", "vision"], default="text")
     args = p.parse_args(argv)
 
     opts = {"ocr_psm": args.ocr_psm} if args.ocr_psm is not None else {}
+    if args.llm_model:
+        from document_reader.llm import LLMConfig
+
+        opts["llm"] = LLMConfig(provider=args.llm_provider or "openai", model=args.llm_model,
+                                base_url=args.llm_base_url)
+        opts["llm_mode"] = args.llm_mode
     r = evaluate(args.testset, **opts)
     head = f"{'Belge':28} {'okuma':6} {'beklenen':>8} {'doğru':>6} {'yanlış':>7} {'kaçan':>6} {'fazla':>6}"
     print(head)

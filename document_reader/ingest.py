@@ -214,6 +214,24 @@ def _group_words(words: list[dict], page_no: int) -> list[Line]:
     return lines
 
 
+def page_images(path: str | Path, dpi: int = 150, max_pages: int = 10) -> list:
+    """Görüntü destekli modellere göndermek için sayfa görüntüleri."""
+    from PIL import Image
+
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix in IMAGE_TYPES:
+        with Image.open(path) as img:
+            return [img.convert("RGB")]
+    if suffix == ".pdf":
+        import pdfplumber
+
+        with pdfplumber.open(str(path)) as pdf:
+            return [p.to_image(resolution=dpi).original.convert("RGB")
+                    for p in pdf.pages[:max_pages]]
+    return []
+
+
 def _load_txt(path: Path, encoding: str) -> Document:
     content = path.read_text(encoding=encoding)
     pages = content.split("\f")

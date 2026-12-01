@@ -1,0 +1,6 @@
+# Örnek şema: modelin düz cümlelerden de çıkarması istenen alanlar.
+# "Montajda 4 vida ve B etiketi bulunur." gibi cümleler kural tabanlı modda
+# değişken sayılmaz; model + bu şema ile çıkarılabilir.
+fields:
+  vida_sayisi: {type: number, description: "montajda kullanılan vida sayısı"}
+  etiket:      {type: text,   description: "üründe bulunması gereken etiket"}

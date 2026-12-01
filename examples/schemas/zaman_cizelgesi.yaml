@@ -1,0 +1,18 @@
+# Örnek şema: cümlelerle yazılmış bir zaman çizelgesinden komut çıkarma.
+# Eylem adları ve argümanları tamamen sana ait; araç bunları bilmez, sadece
+# modelin bu listenin dışına çıkmasına izin vermez. Kendi hedefin için
+# (oyun, animasyon, robot, sunum...) kendi eylem listeni yaz ve çıktıyı bir
+# şablonla o hedefin diline dök.
+actions:
+  olustur:
+    description: "bir nesne ya da varlık oluştur"
+    args: {nesne: text, adet: number, zaman_sn: number}
+  bekle:
+    description: "belirtilen süre bekle"
+    args: {sure_sn: number}
+  yazi_goster:
+    description: "ekranda bir yazı göster"
+    args: {metin: text, zaman_sn: number}
+  sil:
+    description: "bir nesneyi kaldır"
+    args: {nesne: text, zaman_sn: number}
