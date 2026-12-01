@@ -1,0 +1,41 @@
+{
+  "product_code": "DEMO-01",
+  "revision": "B",
+  "screw_count": 4,
+  "label": "B",
+  "form_decision": "uygun",
+  "evidence": {
+    "spec": {
+      "file": "spec.pdf",
+      "page": 1,
+      "quote": "Montajda 4 vida ve B etiketi bulunur."
+    },
+    "form": {
+      "file": "control_form.csv",
+      "row": 2,
+      "quote": "DEMO-01,uygun"
+    }
+  },
+  "field_sources": {
+    "product_code": {
+      "file": "spec.pdf",
+      "page": 1,
+      "quote": "Ürün kodu: DEMO-01"
+    },
+    "revision": {
+      "file": "spec.pdf",
+      "page": 1,
+      "quote": "Revizyon: B"
+    },
+    "screw_count": {
+      "file": "spec.pdf",
+      "page": 1,
+      "quote": "Montajda 4 vida ve B etiketi bulunur."
+    },
+    "label": {
+      "file": "spec.pdf",
+      "page": 1,
+      "quote": "Montajda 4 vida ve B etiketi bulunur."
+    }
+  }
+}
