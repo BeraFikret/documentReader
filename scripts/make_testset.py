@@ -319,6 +319,60 @@ def doc_low_quality(rnd: random.Random) -> dict:
     }}
 
 
+def doc_names_photo(rnd: random.Random) -> dict:
+    """Türkçe harfli adlar; telefonla çekilmiş, sıkıştırılmış JPEG. (ı/i, ş/s, ğ/g karışması)"""
+    lines = [
+        "ZİYARETÇİ KAYDI (ÖRNEK)",
+        "Ziyaretçi: Işıl Doğanay",
+        "Karşılayan: Çağrı Yıldırım",
+        "Firma: Güneşli Yapı Şirketi",
+        "Kat: 3",
+        "Giriş Saati: 09:40",
+        "Çıkış Saati: 12:15",
+        "Kart No: ZK-208",
+        "Eşlik Eden: Gülşah Sarıkaya",
+    ]
+    img = render_lines(lines, 1100, 40, margin=60, mono=True, bg=232)
+    bg = Image.new("L", (img.width + 260, img.height + 260), 105)
+    bg.paste(img, (120, 140))
+    bg = bg.rotate(-2.7, resample=Image.BICUBIC, fillcolor=105)
+    bg = bg.filter(ImageFilter.GaussianBlur(1.25))
+    bg = add_noise(bg, 45000, 40, rnd)
+    path = OUT / "07_ziyaretci_fotograf.jpg"
+    bg.convert("RGB").save(path, quality=68)
+    return {"file": path.name, "options": {}, "expected": {
+        "ziyaretci": "Işıl Doğanay", "karsilayan": "Çağrı Yıldırım",
+        "firma": "Güneşli Yapı Şirketi", "kat": 3,
+        "giris_saati": "09:40:00", "cikis_saati": "12:15:00",
+        "kart_no": "ZK-208", "eslik_eden": "Gülşah Sarıkaya",
+    }}
+
+
+def doc_short_keys(rnd: random.Random) -> dict:
+    """Kısa anahtarlar (tek kelime, 2-4 harf) ve ondalıklı değerler; küçük punto, düşük çözünürlük."""
+    lines = [
+        "PAKET ÖLÇÜ KARTI (ÖRNEK)",
+        "Kod: PK-5520",
+        "En: 42,5",
+        "Boy: 31",
+        "Yük: 7,25",
+        "Adet: 18",
+        "Raf: B4",
+        "Sıra: 11",
+        "Not: Kırılır",
+    ]
+    img = render_lines(lines, 900, 30, margin=70, mono=True, bg=240, line_gap=1.7)
+    img = img.rotate(2.0, resample=Image.BICUBIC, fillcolor=240)
+    img = img.filter(ImageFilter.GaussianBlur(1.1))
+    img = add_noise(img, 30000, 45, rnd)
+    path = OUT / "08_paket_karti.jpg"
+    img.convert("RGB").save(path, quality=65)
+    return {"file": path.name, "options": {}, "expected": {
+        "kod": "PK-5520", "en": 42.5, "boy": 31, "yuk": 7.25,
+        "adet": 18, "raf": "B4", "sira": 11, "not": "Kırılır",
+    }}
+
+
 # --- ayrı tutulan (holdout) set ---------------------------------------------
 # Bu belgeler araç geliştirilirken bakılmadan, yalnızca ölçüm için üretildi.
 # Bunlara göre araçta ayar yapılırsa ölçüm anlamını yitirir.
@@ -449,6 +503,9 @@ def main() -> int:
     rnd = random.Random(2026)
     dev = [doc_invoice(), doc_receipt_photo(rnd), doc_certificate(rnd),
            doc_exam(), doc_statement_en(), doc_low_quality(rnd)]
+    # 2. tur: holdout'ta görülen hata türlerine (Türkçe harf, kısa anahtar) benzer,
+    # içeriği farklı belgeler. İyileştirmeler bunlar üzerinde denendi.
+    dev += [doc_names_photo(random.Random(7001)), doc_short_keys(random.Random(7002))]
     _write(OUT, dev, "Geliştirme seti: hatalara bakılarak araç iyileştirildi. Sentetik, uydurma belgeler.")
     rnd_h = random.Random(4242)
     hold = [hold_rent(), hold_utility(rnd_h), hold_cargo(rnd_h), hold_invoice_en(rnd_h)]

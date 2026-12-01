@@ -99,18 +99,34 @@ def _split_pairs(line_text: str) -> list[tuple[str, str]]:
 LEADING_JUNK_RE = re.compile(r"^[^\w(%₺$€£+-]+")
 
 
-def _candidates_in(text: str) -> list[tuple[str, str]]:
+def _candidates_in(text: str) -> list[tuple[str, str, bool]]:
+    """(anahtar, ham değer, değer türlü olmak zorunda mı) listesi.
+
+    Ayraçlı kalıplarda (":", "=", noktalı satır) değer yazı da olabilir.
+    Ayraçsız "Anahtar Değer" kalıbında değer sayı/para/tarih gibi türlü olmalıdır;
+    yoksa düz cümleler değişken sanılır.
+    """
     # OCR satır başına sık sık çöp karakter ekler ("— Teslim Alan: ...", "© Toplam ...").
     text = LEADING_JUNK_RE.sub("", text).strip()
     m = LEADER_RE.match(text)
     if m and _good_key(m["key"]):
-        return [(m["key"].strip(), m["val"].strip())]
-    pairs = [(k, v) for k, v in _split_pairs(text) if _good_key(k)]
+        return [(m["key"].strip(), m["val"].strip(), False)]
+    pairs = [(k, v, False) for k, v in _split_pairs(text) if _good_key(k)]
     if pairs:
         return pairs
     m = TRAIL_RE.match(text)
     if m and _good_key(m["key"]):
-        return [(m["key"].strip(), m["val"].strip())]
+        return [(m["key"].strip(), m["val"].strip(), True)]
+    # OCR iki noktayı sık sık noktalı virgül okur ("Eşlik Eden; Gülşah ..."). Yalnızca
+    # satırda tek ";" varsa ve önündeki kısım form etiketi gibiyse (en çok 3 kelime,
+    # her kelime büyük harfle başlıyor) ":" kabul edilir; böylece "Bu belge örnektir;
+    # geçerliliği yoktur" gibi düz cümleler değişken sanılmaz.
+    if text.count(";") == 1 and ":" not in text:
+        key, _, val = text.partition(";")
+        words = key.split()
+        if (_good_key(key) and len(words) <= 3 and val.strip()
+                and all(w[0].isupper() for w in words)):
+            return _candidates_in(f"{key}:{val}")
     return []
 
 
@@ -121,9 +137,7 @@ def _is_bare_key(text: str) -> bool:
 
 
 def _candidates(line: Line, locale: str) -> list[tuple[str, str, bool]]:
-    """(anahtar, ham değer, değer türlü olmak zorunda mı) listesi.
-
-    Satır sütun aralıklarıyla parçalara ayrılmışsa önce parçalara bakılır:
+    """Satır sütun aralıklarıyla parçalara ayrılmışsa önce parçalara bakılır:
     - iki parça ve ilki çıplak bir anahtarsa: "Toplam KDV      16,32" -> tek çift
     - aksi halde her parça kendi başına: "Ders: X      Kredi: 4" -> iki çift
     Parçalardan bir şey çıkmazsa satırın tamamı denenir.
@@ -133,16 +147,10 @@ def _candidates(line: Line, locale: str) -> list[tuple[str, str, bool]]:
         if len(segs) == 2 and _is_bare_key(segs[0]):
             if parse_value(segs[1], locale)["type"] != "text":
                 return [(LEADING_JUNK_RE.sub("", segs[0]).strip(), segs[1].strip(), True)]
-        found = []
-        for seg in segs:
-            found += [(k, v, _is_trailing(seg)) for k, v in _candidates_in(seg)]
+        found = [c for seg in segs for c in _candidates_in(seg)]
         if found:
             return found
-    return [(k, v, _is_trailing(line.text)) for k, v in _candidates_in(line.text)]
-
-
-def _is_trailing(text: str) -> bool:
-    return not (":" in text or "=" in text or LEADER_RE.match(LEADING_JUNK_RE.sub("", text)))
+    return _candidates_in(line.text)
 
 
 def discover(doc: Document, locale: str = "tr", review_below: float = REVIEW_BELOW) -> Discovery:

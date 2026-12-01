@@ -164,7 +164,7 @@ vardır. Belgeler uydurmadır ve "ÖRNEK" ibaresi taşır. Her birinin doğru ce
 
 | Set | İçerik | Rolü |
 |---|---|---|
-| `testset/dev` | 6 belge, 55 değişken: tablolu fatura, telefonla çekilmiş fiş, taranmış sertifika, iki sütunlu sınav belgesi, İngilizce ekstre, düşük kaliteli tarama | Hatalarına bakılarak araç iyileştirildi |
+| `testset/dev` | 8 belge, 71 değişken: tablolu fatura, telefonla çekilmiş fiş, taranmış sertifika, iki sütunlu sınav belgesi, İngilizce ekstre, düşük kaliteli tarama, Türkçe harfli adlar içeren ziyaretçi kaydı fotoğrafı (JPEG), kısa anahtarlı paket kartı | Hatalarına bakılarak araç iyileştirildi |
 | `testset/holdout` | 4 belge, 36 değişken: kira özeti, taranmış elektrik faturası, eğik kargo fişi fotoğrafı (JPEG), düşük kaliteli İngilizce fatura | Araç bu belgelere **bakılmadan** geliştirildi, yalnızca ölçüldü |
 
 ```bash
@@ -172,23 +172,42 @@ python scripts/evaluate.py                          # holdout
 python scripts/evaluate.py --testset testset/dev --details
 ```
 
-Son ölçüm (Tesseract 5.3.4, `tur+eng`):
+Ölçüm geçmişi (Tesseract 5.3.4, `tur+eng`. 2. aşamanın holdout sonucu Tesseract 5.5.0'da da aynı çıktı):
 
-| Set | Doğru | Yanlış | Kaçan |
-|---|---|---|---|
-| dev (iyileştirmeden önce) | 49/55 (%89,1) | 2 | 4 |
-| dev (iyileştirmeden sonra) | 54/55 (%98,2) | 0 | 1 |
-| **holdout** | **34/36 (%94,4)** | 1 | 1 |
+| Aşama | dev | holdout |
+|---|---|---|
+| 1. ilk sürüm | 49/55 (%89,1) | — |
+| 2. sütun boşluğu, OCR çöpü, `en` tarih | 54/55 (%98,2) | **34/36 (%94,4)** |
+| 3. dev'e 2 belge eklendi (iyileştirmeden önce) | 68/71 (%95,8) | — |
+| 4. OCR büyütme, `;` ayracı | 69/71 (%97,2) | **34/36 (%94,4)** |
 
-Bu sayılar **yalnızca bu sentetik setler içindir**. Gerçek belgelerde, farklı
-tarama kalitelerinde ya da farklı bir Tesseract sürümünde sonuç değişebilir.
-Holdout'taki hatalar: OCR "Aydın" adını "Aydin" okudu (işaretlenmedi), "Desi"
-anahtarını "Desin" okudu (değer yanlış adla kaydedildi).
+Bu sayılar **yalnızca bu sentetik setler içindir**. Gerçek belgelerde ve farklı
+tarama kalitelerinde sonuç değişebilir.
 
-dev setine bakılarak yapılan iyileştirmeler (hepsi genel kurallar, belgeye özgü değil):
-satır içi sütun boşluğunu algılama, OCR'ın satır başına eklediği çöp karakterleri
-yok sayma, `en` yerelinde ay/gün/yıl tarih. Tesseract sayfa düzeni kipi 3, 4, 6
-ve 11 ölçülerek seçildi (3: hiç yanlış değer üretmedi).
+**Holdout'taki kalan hatalar:** OCR "Aydın"ı "Aydin" okudu (işaretlenmedi);
+"Desi" anahtarını "Desin" okudu (değer yanlış adla kaydedildi). 4. aşamadaki
+iyileştirmeler bu iki hatayı gidermedi.
+
+**Dev'deki kalan hatalar:** fişte OCR "16,32"yi hiç okumadı; ziyaretçi kaydında
+"09:40"ı yüksek güvenle "09:49" okudu (işaretlenmedi). İkisi için de belgeye
+özgü olmayan bir çözüm bulunamadı.
+
+**Bilgi sızıntısı notu:** 3. aşamada dev'e eklenen belgeler, holdout'ta görülen
+hata *türlerine* (Türkçe harf, kısa anahtar) bakılarak tasarlandı; holdout
+belgelerinin kendisine göre ayar yapılmadı. Yine de bu, holdout'un tamamen
+bağımsızlığını biraz zayıflatır.
+
+**Neler denendi, neler seçildi:**
+- Sütun boşluğu algılama, OCR'ın satır başına eklediği çöp karakterleri yok
+  sayma, `en` yerelinde ay/gün/yıl tarih: dev'i %89,1 → %98,2 yaptı.
+- Tesseract sayfa düzeni kipi 3, 4, 6 ve 11 ölçüldü; 3 hiç yanlış değer üretmedi.
+- Küçük yazıda görüntüyü büyütme: `scripts/experiments/ocr_upscale.py` deneyinde
+  (30 belge, 180 Türkçe harfli ad) tam doğru okunan ad oranını %96,7'den
+  %98,9'a çıkardı. 2× büyütme dev'i %95,8 → %91,5 **düşürdü** (gürültüde rakam
+  hataları); 1,5× dev'i bozmadı ve seçildi.
+- Dil sırası: `eng+tur` deneyde %92,5'te kaldı; `tur+eng` korundu.
+- OCR'ın `:` yerine okuduğu `;`: yalnızca form etiketi gibi görünen anahtarlarda
+  (en çok 3 kelime, her biri büyük harfle) ayraç kabul edilir.
 
 ## Testler
 
@@ -211,6 +230,8 @@ komut satırı. Tesseract kurulu değilse OCR testleri atlanır.
   yalnızca şüpheli olanları işaretler.
 - OCR, bazı sütunlu satırlarda sağdaki sayıyı hiç okumayabilir (dev setindeki
   fişte "Toplam KDV 16,32").
+- OCR bazen bir rakamı yüksek güvenle yanlış okur ("09:40" → "09:49"); güven
+  eşiği bunu yakalamaz.
 - **El yazısı** desteklenmez.
 - Değişken bulma kalıp tabanlıdır: "anahtar: değer" biçiminde olmayan bilgileri
   ve düz cümlelerin anlamını çıkarmaz.

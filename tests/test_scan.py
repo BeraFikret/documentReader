@@ -228,3 +228,10 @@ def test_text_pdf_two_column_layout():
     assert ir["values"]["ders"] == "Programlamaya Giriş"
     assert ir["values"]["kredi"] == 4
     assert ir["values"]["agirlikli_ortalama"] == 79.8
+
+
+def test_semicolon_misread_as_separator_only_for_short_keys():
+    lines = [Line(1, "Eşlik Eden; Gülşah Sarıkaya"),
+             Line(1, "Bu belge örnektir; geçerliliği yoktur")]
+    vals = {v.name: v.value for v in discover(_doc(*lines)).variables}
+    assert vals == {"eslik_eden": "Gülşah Sarıkaya"}

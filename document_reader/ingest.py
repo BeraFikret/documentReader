@@ -26,6 +26,11 @@ MIN_TEXT_CHARS = 20
 COLUMN_GAP_CHARS = 3.0
 # Tesseract sayfa düzeni kipi (psm). 3 = otomatik, 4 = tek sütun, 6 = tek blok.
 DEFAULT_PSM = 3
+# İlk OCR'da kelime yüksekliklerinin ortancası bu kadar pikselden küçükse görüntü
+# 2 kat büyütülüp yeniden okunur. Küçük/bulanık yazıda Türkçe harf hatalarını
+# azalttığı deneyle görüldü: scripts/experiments/ocr_upscale.py
+SMALL_TEXT_PX = 32
+UPSCALE = 1.5
 
 
 class OcrUnavailable(RuntimeError):
@@ -134,9 +139,24 @@ def _ocr_image(img, page_no: int, lang: str, psm: int = DEFAULT_PSM) -> list[Lin
             "Bu belge OCR gerektiriyor ama Tesseract ya da dil paketi bulunamadı. "
             "Ubuntu: sudo apt install tesseract-ocr tesseract-ocr-tur"
         )
+    from PIL import Image
+
+    gray = img.convert("L")
+    words = _tesseract_words(gray, lang, psm)
+    heights = sorted(w["h"] for w in words)
+    if heights and heights[len(heights) // 2] < SMALL_TEXT_PX:
+        big = gray.resize((int(gray.width * UPSCALE), int(gray.height * UPSCALE)), Image.LANCZOS)
+        words = _tesseract_words(big, lang, psm)
+        for w in words:                    # koordinatları özgün ölçeğe döndür
+            for k in ("cy", "h", "x0", "x1"):
+                w[k] /= UPSCALE
+    return _group_words(words, page_no)
+
+
+def _tesseract_words(gray, lang: str, psm: int) -> list[dict]:
     import pytesseract
 
-    data = pytesseract.image_to_data(img.convert("L"), lang=lang, config=f"--psm {psm}",
+    data = pytesseract.image_to_data(gray, lang=lang, config=f"--psm {psm}",
                                      output_type=pytesseract.Output.DICT)
     words = []
     for i, word in enumerate(data["text"]):
@@ -147,7 +167,7 @@ def _ocr_image(img, page_no: int, lang: str, psm: int = DEFAULT_PSM) -> list[Lin
         top, height, left = data["top"][i], data["height"][i], data["left"][i]
         words.append({"cy": top + height / 2, "h": height, "x0": left,
                       "x1": left + data["width"][i], "text": word, "conf": conf / 100})
-    return _group_words(words, page_no)
+    return words
 
 
 def _group_words(words: list[dict], page_no: int) -> list[Line]:

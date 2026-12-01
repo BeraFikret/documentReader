@@ -93,6 +93,34 @@
         "toplam_agirlik": 86.5,
         "hasar": false
       }
+    },
+    {
+      "file": "07_ziyaretci_fotograf.jpg",
+      "options": {},
+      "expected": {
+        "ziyaretci": "Işıl Doğanay",
+        "karsilayan": "Çağrı Yıldırım",
+        "firma": "Güneşli Yapı Şirketi",
+        "kat": 3,
+        "giris_saati": "09:40:00",
+        "cikis_saati": "12:15:00",
+        "kart_no": "ZK-208",
+        "eslik_eden": "Gülşah Sarıkaya"
+      }
+    },
+    {
+      "file": "08_paket_karti.jpg",
+      "options": {},
+      "expected": {
+        "kod": "PK-5520",
+        "en": 42.5,
+        "boy": 31,
+        "yuk": 7.25,
+        "adet": 18,
+        "raf": "B4",
+        "sira": 11,
+        "not": "Kırılır"
+      }
     }
   ]
 }
