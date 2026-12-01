@@ -1,4 +1,4 @@
-"""Tek komutla çalıştırma: python -m document_reader [--spec ...] [--form ...] [--out ...]"""
+"""Komut satırı: python -m document_reader [--config ...] [--source ad=yol ...] [--out ...]"""
 
 from __future__ import annotations
 
@@ -7,41 +7,53 @@ import json
 import sys
 from pathlib import Path
 
-from .extract import build_expected
+from .config import ConfigError
+from .engine import read_documents
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _parse_override(text: str) -> tuple[str, str]:
+    if "=" not in text:
+        raise argparse.ArgumentTypeError("--source biçimi: ad=dosya/yolu")
+    name, path = text.split("=", 1)
+    return name.strip(), path.strip()
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="document_reader",
-        description="PDF ve CSV belgelerinden alanları kaynağıyla birlikte çıkarır.",
+        description="Ayar dosyasında tanımlanan alanları PDF/TXT/CSV belgelerinden "
+                    "kaynağıyla birlikte çıkarır.",
     )
-    p.add_argument("--spec", type=Path, default=ROOT / "data" / "spec.pdf")
-    p.add_argument("--form", type=Path, default=ROOT / "data" / "control_form.csv")
-    p.add_argument("--out", type=Path, default=ROOT / "output" / "expected.json")
+    p.add_argument("--config", type=Path, default=ROOT / "config.yaml",
+                   help="Ayar dosyası (YAML ya da JSON). Varsayılan: config.yaml")
+    p.add_argument("--source", type=_parse_override, action="append", default=[],
+                   metavar="AD=YOL", help="Bir kaynağın dosyasını değiştir (tekrarlanabilir)")
+    p.add_argument("--out", type=Path, default=ROOT / "output" / "result.json")
     args = p.parse_args(argv)
 
-    for path in (args.spec, args.form):
-        if not path.exists():
-            print(f"Hata: dosya bulunamadı: {path}", file=sys.stderr)
-            return 1
+    try:
+        result = read_documents(args.config, overrides=dict(args.source))
+    except (ConfigError, KeyError) as e:
+        print(f"Ayar hatası: {e}", file=sys.stderr)
+        return 2
 
-    result = build_expected(args.spec, args.form)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     args.out.write_text(text + "\n", encoding="utf-8")
-
     print(text)
-    missing = [k for k in ("product_code", "revision", "screw_count", "label", "form_decision")
-               if result[k] is None]
+
     try:
         shown = args.out.resolve().relative_to(Path.cwd().resolve())
     except ValueError:
         shown = args.out
     print(f"\nYazıldı: {shown}", file=sys.stderr)
-    if missing:
-        print(f"Uyarı: okunamayan alanlar null bırakıldı: {', '.join(missing)}", file=sys.stderr)
+    for w in result["warnings"]:
+        print(f"Uyarı: {w}", file=sys.stderr)
+    if result["missing"]:
+        print(f"Uyarı: bulunamayan alanlar null bırakıldı: {', '.join(result['missing'])}",
+              file=sys.stderr)
     return 0
 
 

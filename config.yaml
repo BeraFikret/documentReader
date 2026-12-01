@@ -1,0 +1,43 @@
+# documentReader örnek ayar dosyası
+#
+# Bu dosya örnek senaryo içindir: bir ürün şartnamesi (PDF) ve kontrol formu (CSV).
+# Kendi belgelerin için kopyala, kaynakları ve alanları değiştir.
+
+sources:
+  spec: data/spec.pdf            # tür uzantıdan anlaşılır (pdf, csv, txt)
+  form:
+    path: data/control_form.csv
+    delimiter: ","               # isteğe bağlı
+
+fields:
+  # PDF/TXT alanları: 'pattern' bir düzenli ifadedir. Değer, (?P<value>...) grubundan;
+  # o yoksa ilk parantez grubundan alınır. Eşleşen satırın tamamı kanıt olarak verilir.
+  product_code:
+    source: spec
+    pattern: 'Ürün\s+kodu\s*:\s*(?P<value>[A-Z0-9][A-Z0-9-]*)'
+    ignore_case: true
+    transform: upper
+
+  revision:
+    source: spec
+    pattern: 'Revizyon\s*:\s*(?P<value>[A-Z0-9]+)\b'
+    ignore_case: true
+
+  screw_count:
+    source: spec
+    pattern: '\b(?P<value>\d+)\s+vida\b'
+    type: int
+
+  label:
+    source: spec
+    # Revizyon da "B" olduğu için tek başına "B" aranmaz; "... etiketi" bağlamına bakılır.
+    pattern: '\b(?P<value>[A-Z0-9]+)\s+etiketi\b'
+
+  # CSV alanları: 'column' okunacak sütun. 'where' ile hangi satırın seçileceği
+  # belirtilir; equals değeri sabit olabilir ya da {alan_adi} ile önceki bir alana bakar.
+  form_decision:
+    source: form
+    column: karar
+    where:
+      column: urun_kodu
+      equals: '{product_code}'

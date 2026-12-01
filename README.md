@@ -1,30 +1,20 @@
 # documentReader
 
-PDF ve CSV belgelerinden belirli alanları okuyan ve **her değerin nereden
-okunduğunu** gösteren küçük bir Python aracı.
+PDF, TXT ve CSV belgelerinden **senin tanımladığın alanları** okuyan ve her
+değerin **nereden okunduğunu** gösteren küçük bir Python aracı.
 
-Belgeden bir değer çekmek çoğu zaman yetmez; o değere güvenebilmek için hangi
-sayfada, hangi cümlede geçtiğini de görmek gerekir. documentReader her alan için
-değeri, kaynağıyla birlikte verir: PDF'te sayfa numarası ve geçtiği satır, CSV'de
-satır numarası ve ham kayıt. Okunamayan alanı tahmin etmez, `null` bırakır.
+Hangi belgelerin okunacağı ve hangi alanların nasıl aranacağı koda değil, bir
+ayar dosyasına (`config.yaml`) yazılır. Yeni bir belge türü için kod yazmak
+gerekmez, yeni bir ayar dosyası yeterlidir. Araç komut satırından çalıştırılabilir
+ya da başka bir projeye kütüphane olarak eklenebilir.
 
-> ⚠️ **Örnek veri:** `data/spec.pdf` ve `data/control_form.csv` bu proje için
-> tarafımdan `scripts/make_samples.py` ile üretilmiş örnek belgelerdir. Gerçek
-> şirket verisi içermezler.
+Her bulunan değer için kaynak verilir: PDF/TXT'de sayfa numarası ve geçtiği satır,
+CSV'de satır numarası, sütun ve ham kayıt. Okunamayan alan için tahmin yapılmaz;
+değer `null` bırakılır.
 
 ![Örnek çıktı](docs/screenshot.png)
 
-## Örnek senaryo
-
-Araç, bir ürünün teknik şartnamesi ile o ürün için doldurulmuş bir kontrol
-formu üzerinde gösterilir:
-
-| Kaynak | İçerik |
-|---|---|
-| Şartname (`spec.pdf`) | Ürün kodu DEMO-01 (montaj plakası), revizyon **B**, **4 vida**, **B etiketi** |
-| Kontrol formu (`control_form.csv`) | DEMO-01 için karar: **uygun** |
-
-## Tek komutla çalıştırma
+## Hızlı başlangıç
 
 Linux / macOS / WSL:
 
@@ -32,8 +22,9 @@ Linux / macOS / WSL:
 ./run.sh
 ```
 
-`run.sh` gerekirse `.venv` sanal ortamını kurar, bağımlılıkları yükler ve aracı
-çalıştırır. Sonuç `output/expected.json` dosyasına yazılır ve terminale de basılır.
+`run.sh` gerekirse `.venv` sanal ortamını kurar, bağımlılıkları yükler ve
+`config.yaml` ile aracı çalıştırır. Sonuç `output/result.json` dosyasına yazılır
+ve terminale de basılır.
 
 Elle kurulum (Windows PowerShell dahil):
 
@@ -44,92 +35,159 @@ pip install -r requirements.txt
 python -m document_reader
 ```
 
-Farklı dosyalarla çalıştırmak için:
-
-```bash
-python -m document_reader --spec yol/spec.pdf --form yol/form.csv --out yol/expected.json
-```
-
-Testler ve örnek belgeleri yeniden üretmek için:
-
-```bash
-python -m pytest -q
-python scripts/make_samples.py
-```
-
 Python 3.10 ve üzeri gerekir.
 
-## Çıktı (`output/expected.json`)
+## Ayar dosyası
+
+```yaml
+sources:                          # okunacak belgeler
+  spec: data/spec.pdf             # tür uzantıdan anlaşılır: pdf, txt, csv
+  form:
+    path: data/control_form.csv
+    delimiter: ","                # isteğe bağlı (CSV)
+
+fields:                           # çıkarılacak alanlar, yukarıdan aşağı çözülür
+  product_code:
+    source: spec
+    pattern: 'Ürün\s+kodu\s*:\s*(?P<value>[A-Z0-9-]+)'
+    ignore_case: true
+    transform: upper
+
+  screw_count:
+    source: spec
+    pattern: '\b(?P<value>\d+)\s+vida\b'
+    type: int
+
+  form_decision:
+    source: form
+    column: karar
+    where:
+      column: urun_kodu
+      equals: '{product_code}'    # önceki bir alanın değerine göre satır seçer
+```
+
+**PDF / TXT alanları**
+
+| Anahtar | Açıklama |
+|---|---|
+| `pattern` | Düzenli ifade. Değer `(?P<value>...)` grubundan, o yoksa ilk parantez grubundan, o da yoksa eşleşmenin tamamından alınır. Eşleşen satırın tamamı kanıt olur. |
+| `type` | `str` (varsayılan), `int`, `float`. Dönüştürülemeyen eşleşme atlanır. |
+| `transform` | `upper`, `lower`, `strip` |
+| `ignore_case` | Büyük/küçük harf duyarsız arama (varsayılan `false`) |
+| `pages` | Yalnızca belirli sayfalarda ara, ör. `[1, 2]` |
+
+**CSV alanları**
+
+| Anahtar | Açıklama |
+|---|---|
+| `column` | Okunacak sütun |
+| `where` | Satır seçimi: `column` + `equals`. `equals` sabit bir değer ya da `{alan_adi}` ile daha önce tanımlanmış bir alanın değeri olabilir. |
+| `type`, `transform` | PDF alanlarındaki gibi |
+
+`where` yoksa ve CSV'de birden fazla kayıt varsa hangi satırın kastedildiği
+bilinemeyeceği için değer `null` olur ve uyarı verilir.
+
+Ayar hataları (bilinmeyen kaynak, bozuk düzenli ifade, desteklenmeyen dosya türü,
+henüz tanımlanmamış alana başvuru) belge okunmadan önce yakalanır ve açık bir
+mesajla bildirilir.
+
+## Komut satırı
+
+```bash
+python -m document_reader --config benim_ayarim.yaml --out sonuc.json
+python -m document_reader --source spec=baska/spec.pdf     # aynı ayar, farklı belge
+```
+
+## Kütüphane olarak kullanım
+
+```python
+from document_reader import read_documents
+
+result = read_documents("config.yaml")           # ya da bir sözlük
+result["values"]["screw_count"]                  # 4
+result["sources"]["screw_count"]                 # {"file": "spec.pdf", "page": 1, "quote": "..."}
+result["missing"]                                # bulunamayan alanlar
+```
+
+Ayarı sözlük olarak da verebilirsin; göreli yollar `base_dir` klasörüne göre çözülür:
+
+```python
+result = read_documents({
+    "sources": {"fatura": "fatura.txt"},
+    "fields": {"total": {"source": "fatura",
+                         "pattern": r"Genel Toplam:\s*([\d.]+)", "type": "float"}},
+}, base_dir="belgeler/")
+```
+
+## Çıktı yapısı
 
 ```json
 {
-  "product_code": "DEMO-01",
-  "revision": "B",
-  "screw_count": 4,
-  "label": "B",
-  "form_decision": "uygun",
-  "evidence": {
-    "spec": { "file": "spec.pdf", "page": 1, "quote": "Montajda 4 vida ve B etiketi bulunur." },
-    "form": { "file": "control_form.csv", "row": 2, "quote": "DEMO-01,uygun" }
+  "values":   { "screw_count": 4, "form_decision": "uygun", "...": "..." },
+  "sources": {
+    "screw_count":   { "file": "spec.pdf", "page": 1, "quote": "Montajda 4 vida ve B etiketi bulunur." },
+    "form_decision": { "file": "control_form.csv", "row": 2, "column": "karar", "quote": "DEMO-01,uygun" }
   },
-  "field_sources": {
-    "product_code": { "file": "spec.pdf", "page": 1, "quote": "Ürün kodu: DEMO-01" },
-    "revision":     { "file": "spec.pdf", "page": 1, "quote": "Revizyon: B" },
-    "screw_count":  { "file": "spec.pdf", "page": 1, "quote": "Montajda 4 vida ve B etiketi bulunur." },
-    "label":        { "file": "spec.pdf", "page": 1, "quote": "Montajda 4 vida ve B etiketi bulunur." }
-  }
+  "missing":  [],
+  "warnings": []
 }
 ```
 
-## Kaynak gösterme yapısı
+- `values`: alan adı → değer (bulunamazsa `null`)
+- `sources`: alan adı → kaynak. `quote` belgeden okunan **gerçek metindir**, kodda sabit yazılmaz. CSV'de `row` dosyadaki fiziksel satırdır (başlık 1. satır).
+- `missing`: bulunamayan alanlar
+- `warnings`: okunamayan belge, eksik sütun, belirsiz eşleşme gibi açıklamalar
 
-- **`evidence.spec`**: PDF'ten alınan kanıt. `page` sayfa numarasıdır (1'den
-  başlar). `quote` o sayfanın metin katmanından okunan **gerçek satırdır**; kodda
-  sabit yazılmaz. Öncelikle vida/etiket satırı seçilir, o yoksa bulunan başka bir
-  alanın satırı gösterilir.
-- **`evidence.form`**: CSV'den alınan kanıt. `row` dosyadaki fiziksel satır
-  numarasıdır (başlık 1. satır, ilk kayıt 2. satır). `quote` o satırın ham metnidir.
-- **`field_sources`**: PDF'ten okunan her alanın kendi kaynağı.
-- **Eksik alan kuralı:** Okunamayan veya bulunamayan alan için tahmin yapılmaz.
-  Değer `null` olur, ilgili kanıt da `null` olur. Komut hangi alanların boş
-  kaldığını uyarı olarak yazar.
+## Örnek senaryo
 
-## Nasıl çalışır
+`config.yaml`, bir ürün şartnamesi ve kontrol formu üzerinde örnek olarak gelir:
 
-| Dosya | Görev |
+| Kaynak | İçerik |
 |---|---|
-| `document_reader/pdf_reader.py` | `pdfplumber` ile sayfa sayfa metni okur, Unicode'u normalize eder, alanları bağlama bağlı regex'lerle arar |
-| `document_reader/csv_reader.py` | Başlığa göre ürün kodu ve karar sütununu bulur, ilgili satırı ve satır numarasını döndürür |
-| `document_reader/extract.py` | İki kaynağı tek JSON yapısında birleştirir |
-| `document_reader/__main__.py` | Komut satırı arayüzü |
-| `scripts/make_samples.py` | Örnek PDF ve CSV'yi üretir |
+| `data/spec.pdf` | Ürün kodu DEMO-01, revizyon **B**, **4 vida**, **B etiketi** |
+| `data/control_form.csv` | DEMO-01 için karar: **uygun** |
 
-Revizyon da etiket de "B" olduğu için tek başına "B" harfi aranmaz. Revizyon
-`Revizyon: X` kalıbından, etiket `X etiketi` kalıbından, vida sayısı `N vida`
-kalıbından okunur.
+> ⚠️ **Örnek veri:** Bu belgeler `scripts/make_samples.py` ile tarafımdan
+> üretilmiştir, gerçek şirket verisi içermez.
+
+Testlerde ayrıca bu senaryoyla ilgisi olmayan bir fatura (TXT) ve ödeme listesi
+(CSV, `;` ayraçlı) örneği de bulunur.
 
 ## Testler
 
-`tests/test_extract.py`:
+```bash
+python -m pytest -q
+```
 
-1. Örnek belgelerden tüm alanların ve kaynakların doğru çıkarılması
-2. Alıntıların kaynak dosyalarda birebir geçtiğinin doğrulanması
-3. Vida/etiket cümlesi olmayan şartname ve kararı boş form → ilgili alanlar `null`
-4. Formda ürün kodu eşleşmezse karar `null`
-5. Komut satırının JSON çıktısını yazması
+- Örnek ayarla tüm alanların ve kaynakların doğru çıkarılması
+- Alıntıların kaynak dosyalarda birebir geçtiği
+- Eksik alanların `null` olması
+- `where` ile başka alanın değerine göre satır seçimi
+- Okunamayan belgede çökmeden `null` + uyarı
+- Farklı bir belge türü (fatura) ile aynı motorun çalışması
+- Hatalı ayarların açık mesajla reddedilmesi
+- Komut satırının çıktı yazması ve ayar hatasında 2 koduyla çıkması
 
-## Desteklenen belge biçimi ve sınırlamalar
+## Proje yapısı
 
-- **Yalnızca metni seçilebilir PDF** desteklenir. Taranmış (görüntü) PDF'ler için
-  OCR **yoktur**; böyle bir PDF'te alanlar `null` döner.
-- **CSV:** UTF-8, virgülle ayrılmış, ilk satır başlık. Sütun adları `urun_kodu` ve
-  `karar` (ya da `product_code` / `decision`).
-- Tek ürün ve tek revizyon içeren belge varsayılır; birden çok eşleşmede ilk
-  eşleşme alınır.
-- Regex kalıpları örnek belgenin ifade biçimine göre yazılmıştır. Farklı yazılmış
-  belgelerde kalıpların genişletilmesi gerekir.
-- **Doğruluk oranı ölçülmemiştir.** Testler yalnızca örnek belgeler ve testlerde
-  üretilen varyasyonlar üzerinde çalışır.
+| Dosya | Görev |
+|---|---|
+| `document_reader/config.py` | Ayar dosyasını okur ve doğrular |
+| `document_reader/readers.py` | PDF (`pdfplumber`), TXT ve CSV okuyucular |
+| `document_reader/engine.py` | Alanları çözer, kaynakları toplar; `read_documents()` |
+| `document_reader/__main__.py` | Komut satırı arayüzü |
+| `config.yaml` | Örnek ayar |
+| `scripts/make_samples.py` | Örnek PDF ve CSV üretici |
+
+## Sınırlamalar
+
+- **Yalnızca metni seçilebilir PDF** desteklenir. Taranmış (görüntü) PDF için OCR
+  **yoktur**; böyle bir belgede alanlar `null` döner.
+- PDF metni satır satır aranır; bir değer ile ona ait kelime farklı satırlara
+  bölünmüşse kalıp eşleşmez. Tablo yapısı ayrıca okunmaz.
+- Her alan için ilk eşleşme alınır.
+- **Doğruluk oranı ölçülmemiştir.** Testler örnek belgeler ve testlerde üretilen
+  varyasyonlar üzerinde çalışır.
 
 ## Lisanslar
 
